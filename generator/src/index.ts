@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { $ } from 'bun';
 import { emitCatalogGo } from './emit/catalog.go';
 import { emitSlateContract } from './emit/slate';
+import { emitVirtualModelFields } from './emit/virtualModelFields';
 import { getEndpoints, getEndpointVersions, type IntrospectionSnapshot } from './fetch';
 import { joinManifest, type MappedResource } from './join';
 import { loadManifest } from './manifest';
@@ -24,9 +25,17 @@ let { positionals, values } = parseArgs({
   }
 });
 
-let emitters: Record<string, (catalog: MappedResource[], apiVersion: string) => Promise<string>> = {
+let emitters: Record<
+  string,
+  (catalog: MappedResource[], apiVersion: string) => Promise<string>
+> = {
   go: async catalog => {
     let outputPath = path.join(repoRoot, 'internal/generated/admin/catalog.go');
+    let fieldsPath = path.join(
+      repoRoot,
+      'internal/commands/virtualmodels/testdata/definition-fields.txt'
+    );
+    await Bun.write(fieldsPath, emitVirtualModelFields(payload));
     await Bun.write(outputPath, emitCatalogGo(catalog));
     await $`gofmt -w ${outputPath}`;
     return outputPath;
@@ -40,7 +49,9 @@ let emitters: Record<string, (catalog: MappedResource[], apiVersion: string) => 
 
 let emit = emitters[values.target!];
 if (!emit) {
-  throw new Error(`Unknown --target ${values.target}, expected ${Object.keys(emitters).join(' or ')}`);
+  throw new Error(
+    `Unknown --target ${values.target}, expected ${Object.keys(emitters).join(' or ')}`
+  );
 }
 if (values.target === 'slate' && !values.out) {
   throw new Error('--out <path> is required for --target slate');

@@ -30,10 +30,7 @@ type Skill struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-type SkillList struct {
-	Items      []Skill              `json:"items"`
-	Pagination apiclient.Pagination `json:"pagination"`
-}
+type SkillList = apiclient.Page[Skill]
 
 type CreateSkillInput struct {
 	Name        string `json:"name"`

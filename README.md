@@ -105,13 +105,14 @@ metorial-admin fetch /providers
 metorial-admin example list
 ```
 
-Admin commands are generated from the Magnetar API. To regenerate them (requires a running API):
+To regenerate the admin catalog and verify the virtual model schema against a running Magnetar API, run
 
 ```bash
 make generate
+go test ./internal/commands/virtualmodels
 ```
 
-The generator reads `manifest/admin.yaml` and writes `internal/generated/admin/catalog.go`.
+The generator reads `manifest/admin.yaml` and writes `internal/generated/admin/catalog.go`. It also records the API's virtual model fields in `internal/commands/virtualmodels/testdata/definition-fields.txt`. The test checks those fields against the CLI's JSON and YAML names.
 
 ### Sandbox shells and files
 
@@ -144,6 +145,64 @@ metorial-admin files upload ./report.pdf
 metorial-admin files upload ./logo.png --purpose organization_image
 metorial-admin files upload ./build-context --purpose sandbox_image_build_context
 ```
+
+### Routing rules in Git
+
+Use one folder per AI Gateway instance and one `<slug>.yaml` file per virtual model. Select the instance with `--instance` or `METORIAL_INSTANCE_ID`. Export into an empty folder and commit the snapshot before editing. Export replaces files that differ from the live version.
+
+```bash
+metorial-admin virtual-models export routing/production
+```
+
+Set `LAST_APPLIED` to the commit last deployed to this instance. Start with the snapshot commit. Both `check` and `apply --dry-run` are read-only.
+
+```bash
+metorial-admin virtual-models check routing/production --base "$LAST_APPLIED"
+metorial-admin virtual-models apply routing/production --base "$LAST_APPLIED" --dry-run
+metorial-admin virtual-models apply routing/production --base "$LAST_APPLIED"
+```
+
+A blank `--base` is an error. If the folder had no model files at that commit, the CLI treats each proposed creation as a conflict. For a first deployment to an empty instance, omit the flag. After reviewing a conflict, use `apply --overwrite <slug>` only for the specific model you intend to replace or recreate. Required comparisons still apply.
+
+Each save takes effect immediately. Advance `LAST_APPLIED` only after a successful deployment. Removing a file leaves the model live. The CLI exits with 0 on success, 1 for invalid input or a failed operation, 2 for a missing comparison, and 3 for a conflict with the live model or the Git baseline.
+
+Apply new routes before enabling quality filters. [Managing virtual models](docs/virtual-models.md) covers the comparison steps, cost settings, rollback, upgrades and migration.
+
+#### Checking routing files in GitHub Actions
+
+Use a trusted job with full history (`fetch-depth: 0`). Install outside the checkout before signing in, since [npx can use local dependencies](https://docs.npmjs.com/cli/v11/commands/npm-exec/#description). Pin a release that includes `virtual-models` (`CLI_VERSION` without the leading `v`) and its Linux x64 archive digest (`CLI_SHA256`).
+
+Use trusted variables for the API host, instance ID and last deployed commit. Have your `sign-in` step issue a short-lived, masked token with only `instance.ai_gateway:read`. Leave `METORIAL_API_KEY` unset because it takes precedence over `METORIAL_TOKEN`.
+
+```yaml
+- name: Install the pinned admin CLI
+  working-directory: ${{ runner.temp }}
+  env:
+    VERSION: ${{ vars.CLI_VERSION }}
+    SHA256: ${{ vars.CLI_SHA256 }}
+  run: |
+    archive="metorial-admin_${VERSION:?}_linux_amd64.tar.gz"
+    curl -fsSL "https://cli.metorial.com/metorial-cli/v$VERSION/$archive" -o "$archive"
+    printf '%s  %s\n' "${SHA256:?}" "$archive" | sha256sum --check
+    tar -xzf "$archive" metorial-admin
+
+# Insert your trusted sign-in step here, with id: sign-in and output: token.
+- name: Check routing files
+  working-directory: ${{ runner.temp }}
+  env:
+    LAST_APPLIED: ${{ vars.LAST_APPLIED }}
+    METORIAL_TOKEN: ${{ steps.sign-in.outputs.token }}
+    METORIAL_API_HOST: ${{ vars.METORIAL_API_HOST }}
+    METORIAL_INSTANCE_ID: ${{ vars.METORIAL_INSTANCE_ID }}
+  run: |
+    unset METORIAL_API_KEY
+    : "${METORIAL_TOKEN:?}" "${METORIAL_API_HOST:?}" "${METORIAL_INSTANCE_ID:?}"
+    "$RUNNER_TEMP/metorial-admin" virtual-models check "$GITHUB_WORKSPACE/routing/production" --base "$LAST_APPLIED"
+```
+
+Never use [`pull_request_target`](https://docs.github.com/en/actions/reference/security/secure-use#mitigating-the-risks-of-untrusted-code-checkout) to process pull request files with a token. Keep untrusted workflows and scripts away from credentials.
+
+Deploy reviewed commits with a separate account that also has `instance.ai_gateway:write`. Store its client secret only in a [GitHub environment](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) restricted to the default branch with required reviewers. Only the approved deployment job should reference that environment and exchange the secret for a short-lived token for `apply`.
 
 ### Personal integrations
 

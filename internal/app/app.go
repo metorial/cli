@@ -104,12 +104,7 @@ func (a *App) ResolveAuthConfig(apiKeyFlag, apiHostFlag, profileFlag string) (co
 		profile, ok = store.CurrentProfileFor(a.SubjectType())
 	}
 
-	defaultHost := store.Settings().DefaultAPIHost
-	if ok && strings.TrimSpace(profile.APIHost) != "" && strings.TrimSpace(apiHostFlag) == "" && strings.TrimSpace(os.Getenv(config.EnvAPIHost)) == "" {
-		defaultHost = profile.APIHost
-	}
-
-	apiHostURL, err := config.ResolveAPIHostWithDefault(apiHostFlag, defaultHost)
+	apiHostURL, err := config.ResolveAPIHostWithProfile(apiHostFlag, profile, store.Settings().DefaultAPIHost)
 	if err != nil {
 		return config.Runtime{}, err
 	}
@@ -187,12 +182,7 @@ func (a *App) refreshProfileRuntime(apiHostFlag, profileID string, force bool) (
 		}.RequireAPIKey()
 	}
 
-	defaultHost := store.Settings().DefaultAPIHost
-	if strings.TrimSpace(profile.APIHost) != "" && strings.TrimSpace(apiHostFlag) == "" && strings.TrimSpace(os.Getenv(config.EnvAPIHost)) == "" {
-		defaultHost = profile.APIHost
-	}
-
-	apiHostURL, err := config.ResolveAPIHostWithDefault(apiHostFlag, defaultHost)
+	apiHostURL, err := config.ResolveAPIHostWithProfile(apiHostFlag, profile, store.Settings().DefaultAPIHost)
 	if err != nil {
 		return config.Runtime{}, err
 	}
@@ -342,20 +332,21 @@ func checkProfileHost(profile *config.Profile, apiHostURL *url.URL) error {
 	storedURL, err := config.NormalizeBaseURL(stored)
 	if err != nil {
 		return fmt.Errorf(
-			"metorial: the profile %s has an invalid API host %q.\nRun \"metorial login\" to sign in again, or pass --api-key",
+			"metorial: the profile %s has an invalid API host.\nRun \"metorial login\" to sign in again, or pass --api-key",
 			profile.ID,
-			stored,
 		)
 	}
 	if config.SameServer(storedURL, apiHostURL) {
 		return nil
 	}
+
+	selected := config.Address(apiHostURL)
 	return fmt.Errorf(
 		"metorial: the profile %s is signed in to %s, not %s.\nRun \"metorial login --api-host %s\" to sign in there, or pass --api-key",
 		profile.ID,
-		storedURL,
-		apiHostURL,
-		apiHostURL,
+		config.Address(storedURL),
+		selected,
+		selected,
 	)
 }
 

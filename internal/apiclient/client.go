@@ -19,6 +19,26 @@ type Pagination struct {
 	After         string `json:"after,omitempty"`
 }
 
+type Page[T any] struct {
+	Items      []T        `json:"items"`
+	Pagination Pagination `json:"pagination"`
+}
+
+func (p Page[T]) NextAfter(current string, id func(T) string) (string, error) {
+	if !p.Pagination.HasMoreAfter {
+		return "", nil
+	}
+
+	after := strings.TrimSpace(p.Pagination.After)
+	if after == "" && len(p.Items) > 0 {
+		after = strings.TrimSpace(id(p.Items[len(p.Items)-1]))
+	}
+	if after == "" || after == current {
+		return "", errors.New("metorial: the list is incomplete because the pagination cursor did not advance")
+	}
+	return after, nil
+}
+
 type ListOptions struct {
 	Limit  float64
 	After  string
@@ -85,6 +105,16 @@ func (c Client) describe(target string, err error) error {
 func IsStatus(err error, statusCode int) bool {
 	apiErr := &metorial.Error{}
 	return errors.As(err, &apiErr) && apiErr.StatusCode == statusCode
+}
+
+func IsAPIError(err error) bool {
+	var apiErr *metorial.Error
+	return errors.As(err, &apiErr)
+}
+
+func HasErrorCode(err error, code string) bool {
+	var apiErr *metorial.Error
+	return errors.As(err, &apiErr) && apiErr.Code == code
 }
 
 func ListQuery(options ListOptions, extra url.Values) string {

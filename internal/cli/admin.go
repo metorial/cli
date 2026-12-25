@@ -15,6 +15,7 @@ import (
 	sandboxcmd "github.com/metorial/cli/internal/commands/sandbox"
 	skillscmd "github.com/metorial/cli/internal/commands/skills"
 	systemcmd "github.com/metorial/cli/internal/commands/system"
+	virtualmodelscmd "github.com/metorial/cli/internal/commands/virtualmodels"
 	"github.com/metorial/cli/internal/commandutil"
 	"github.com/metorial/cli/internal/config"
 	"github.com/metorial/cli/internal/resourcecmd"
@@ -68,6 +69,7 @@ func newAdminRoot(application *app.App) (*cobra.Command, error) {
 		if err := skillscmd.Attach(command, ctx); err != nil {
 			return nil, err
 		}
+		command.AddCommand(virtualmodelscmd.NewCommand(ctx))
 	}
 
 	return command, nil

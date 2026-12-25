@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ var testRegions = []auth.SignupRegion{
 
 func stubRegions(t *testing.T, response *auth.SignupRegionsResponse, latencies map[string]time.Duration) *[]string {
 	t.Helper()
+	var mu sync.Mutex
 	var measured []string
 
 	originalFetch := fetchSignupRegions
@@ -34,7 +36,10 @@ func stubRegions(t *testing.T, response *auth.SignupRegionsResponse, latencies m
 		return response, nil
 	}
 	measureRegionLatency = func(traceURL string) (time.Duration, error) {
+		mu.Lock()
 		measured = append(measured, traceURL)
+		mu.Unlock()
+
 		if latency, ok := latencies[traceURL]; ok {
 			return latency, nil
 		}

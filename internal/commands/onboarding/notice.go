@@ -2,7 +2,6 @@ package onboarding
 
 import (
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -88,12 +87,7 @@ func syncStatus(store *config.Store, profile config.Profile, apiHostFlag string)
 		return nil
 	}
 
-	defaultHost := commandutil.FirstNonEmpty(profile.APIHost, store.Settings().DefaultAPIHost)
-	if strings.TrimSpace(os.Getenv(config.EnvAPIHost)) != "" {
-		defaultHost = store.Settings().DefaultAPIHost
-	}
-
-	apiHostURL, err := config.ResolveAPIHostWithDefault(apiHostFlag, defaultHost)
+	apiHostURL, err := config.ResolveAPIHostWithProfile(apiHostFlag, &profile, store.Settings().DefaultAPIHost)
 	if err != nil {
 		return nil
 	}

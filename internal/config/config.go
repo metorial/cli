@@ -118,30 +118,28 @@ type ProjectStore struct {
 }
 
 func ResolveAPIHost(apiHostFlag string) (*url.URL, error) {
-	apiHostInput := strings.TrimSpace(apiHostFlag)
-	if apiHostInput == "" {
-		apiHostInput = strings.TrimSpace(os.Getenv(EnvAPIHost))
-	}
-	if apiHostInput == "" {
-		apiHostInput = DefaultAPIHost
-	}
-
-	return NormalizeBaseURL(apiHostInput)
+	return ResolveAPIHostWithDefault(apiHostFlag, "")
 }
 
 func ResolveAPIHostWithDefault(apiHostFlag, defaultHost string) (*url.URL, error) {
-	apiHostInput := strings.TrimSpace(apiHostFlag)
-	if apiHostInput == "" {
-		apiHostInput = strings.TrimSpace(os.Getenv(EnvAPIHost))
+	return ResolveAPIHostWithProfile(apiHostFlag, nil, defaultHost)
+}
+
+func ResolveAPIHostWithProfile(apiHostFlag string, profile *Profile, defaultHost string) (*url.URL, error) {
+	if strings.TrimSpace(apiHostFlag) != "" {
+		return normalizeBaseURL(apiHostFlag, "--api-host")
 	}
-	if apiHostInput == "" {
-		apiHostInput = strings.TrimSpace(defaultHost)
+	if env := strings.TrimSpace(os.Getenv(EnvAPIHost)); env != "" {
+		return normalizeBaseURL(env, EnvAPIHost)
 	}
-	if apiHostInput == "" {
-		apiHostInput = DefaultAPIHost
+	if profile != nil && strings.TrimSpace(profile.APIHost) != "" {
+		return normalizeBaseURL(profile.APIHost, "the selected profile's API host")
+	}
+	if strings.TrimSpace(defaultHost) != "" {
+		return normalizeBaseURL(defaultHost, "settings.default_api_host in config.json")
 	}
 
-	return NormalizeBaseURL(apiHostInput)
+	return NormalizeBaseURL(DefaultAPIHost)
 }
 
 func ResolvePlatformURL() (string, error) {
@@ -195,6 +193,10 @@ func (r Runtime) sdk(headers map[string]string) (*metorial.MetorialSdk, error) {
 }
 
 func NormalizeBaseURL(raw string) (*url.URL, error) {
+	return normalizeBaseURL(raw, "the API host")
+}
+
+func normalizeBaseURL(raw, source string) (*url.URL, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
 		return nil, fmt.Errorf("metorial: API host cannot be empty")
@@ -205,15 +207,13 @@ func NormalizeBaseURL(raw string) (*url.URL, error) {
 	}
 
 	parsed, err := url.Parse(value)
-	if err != nil {
-		return nil, fmt.Errorf("metorial: invalid API host %q: %w", raw, err)
+	if err != nil || parsed.Hostname() == "" {
+		// Both the input and the parser error can include credentials.
+		return nil, fmt.Errorf("metorial: %s is not a valid address. Use a host name or a URL, such as https://api.metorial.com", source)
 	}
 
 	if parsed.Scheme == "" {
 		parsed.Scheme = DefaultScheme
-	}
-	if parsed.Host == "" {
-		return nil, fmt.Errorf("metorial: invalid API host %q", raw)
 	}
 
 	// Self-hosted installs serve the API below a path (https://host/v1), so it stays.
@@ -223,6 +223,10 @@ func NormalizeBaseURL(raw string) (*url.URL, error) {
 	parsed.Fragment = ""
 
 	return parsed, nil
+}
+
+func Address(host *url.URL) string {
+	return (&url.URL{Scheme: host.Scheme, Host: host.Host, Path: host.Path}).String()
 }
 
 func SameServer(a, b *url.URL) bool {

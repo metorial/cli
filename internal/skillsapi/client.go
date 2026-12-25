@@ -91,14 +91,11 @@ func (c *Client) ResolveSkill(reference string) (*Skill, error) {
 			}
 		}
 
-		if !page.Pagination.HasMoreAfter || len(page.Items) == 0 {
-			break
+		after, err := page.NextAfter(options.After, func(skill Skill) string { return skill.ID })
+		if err != nil {
+			return nil, err
 		}
-		after := page.Pagination.After
 		if after == "" {
-			after = page.Items[len(page.Items)-1].ID
-		}
-		if after == options.After {
 			break
 		}
 		options.After = after
