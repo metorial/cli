@@ -447,6 +447,26 @@ func TestVirtualModelsRequiresServerProtectionForMetadataEdits(t *testing.T) {
 	repo.expectWrites("PATCH alpha")
 }
 
+func TestVirtualModelsMetadataEditsDoNotRequireComparisons(t *testing.T) {
+	repo, base := exportedRoutingRepo(t, "alpha", "beta")
+	repo.server.missing["alpha"], repo.server.missing["beta"] = true, true
+	repo.replace("alpha.yaml", "name: alpha", "name: Alpha")
+	repo.replace("beta.yaml", "name: beta", "name: beta\ndescription: Updated")
+
+	repo.run(0, "check", "--base", base)
+	repo.expectWrites()
+	repo.run(0, "apply", "--base", base)
+	repo.expectWrites("PATCH alpha", "PATCH beta")
+	for _, body := range repo.server.bodies {
+		if _, ok := body["definition"]; ok {
+			t.Fatalf("metadata edit republished the definition: %v", body)
+		}
+	}
+	if repo.server.models["alpha"]["name"] != "Alpha" || repo.server.models["beta"]["description"] != "Updated" {
+		t.Fatal("metadata edits were not saved")
+	}
+}
+
 func TestVirtualModelsReportsMissingComparisons(t *testing.T) {
 	repo, base := exportedRoutingRepo(t, "alpha", "beta")
 	repo.replace("alpha.yaml", "vendor/large", "vendor/small")

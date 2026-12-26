@@ -80,7 +80,7 @@ func (c *change) updateBody() map[string]any {
 		}
 	}
 
-	if !reflect.DeepEqual(c.live.Definition, c.document.Definition) {
+	if c.changesDefinition() {
 		body["definition"] = c.document.Definition
 	}
 	return body

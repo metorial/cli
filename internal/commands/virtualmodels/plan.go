@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"unicode"
@@ -277,6 +278,11 @@ func (c *change) warnAboutMissingScores() {
 	warn("default", c.document.Definition.Default.Optimization)
 }
 
+func (c *change) changesDefinition() bool {
+	return c.Action == actionCreate ||
+		c.Action == actionUpdate && !reflect.DeepEqual(c.live.Definition, c.document.Definition)
+}
+
 func (c *change) validate(api client) error {
 	if len(c.Errors) > 0 {
 		return nil
@@ -320,7 +326,7 @@ func (c *change) validate(api client) error {
 	for _, warning := range result.Warnings {
 		c.Warnings = append(c.Warnings, at(commandutil.OptionalString(warning.Path))+singleLine(warning.Message))
 	}
-	if c.Action == actionUnchanged {
+	if !c.changesDefinition() {
 		return nil
 	}
 	return c.checkComparisons(result.ModelChanges)
