@@ -82,8 +82,12 @@ func flatten(node *yaml.Node, path string) []setting {
 		for index, item := range node.Content {
 			key := strconv.Itoa(index)
 			if path == "definition.rules" {
-				// The id is the first field of a rule.
-				key = item.Content[1].Value
+				for i := 0; i+1 < len(item.Content); i += 2 {
+					if item.Content[i].Value == "id" {
+						key = item.Content[i+1].Value
+						break
+					}
+				}
 			}
 			settings = append(settings, flatten(item, join(path, key))...)
 		}

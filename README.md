@@ -166,7 +166,7 @@ A blank `--base` is an error. If the folder had no model files at that commit, t
 
 Each save takes effect immediately. Advance `LAST_APPLIED` only after a successful deployment. Removing a file leaves the model live. The CLI exits with 0 on success, 1 for invalid input or a failed operation, 2 for a missing comparison, and 3 for a conflict with the live model or the Git baseline.
 
-Apply new routes before enabling quality filters. [Managing virtual models](docs/virtual-models.md) covers the comparison steps, cost settings, rollback, upgrades and migration.
+For a new virtual model, apply the route without quality filters first. Add the intended filters to an unpublished dashboard draft before opening **Compare Models**. Approve the comparison, then apply the same settings from Git. [Managing virtual models](docs/virtual-models.md#enabling-quality-filters) covers the steps to check before a paid run.
 
 #### Checking routing files in GitHub Actions
 

@@ -38,11 +38,12 @@ type Document struct {
 }
 
 type Definition struct {
-	Decision   *Decision         `yaml:"decision,omitempty" json:"decision,omitempty"`
-	Signals    map[string]Signal `yaml:"signals,omitempty" json:"signals,omitempty"`
-	Rules      []Rule            `yaml:"rules" json:"rules"`
-	Default    Default           `yaml:"default" json:"default"`
-	Stickiness *Stickiness       `yaml:"stickiness,omitempty" json:"stickiness,omitempty"`
+	MaxEstimatedRequestCostUSD *float64          `yaml:"max_estimated_request_cost_usd,omitempty" json:"max_estimated_request_cost_usd,omitempty"`
+	Decision                   *Decision         `yaml:"decision,omitempty" json:"decision,omitempty"`
+	Signals                    map[string]Signal `yaml:"signals,omitempty" json:"signals,omitempty"`
+	Rules                      []Rule            `yaml:"rules" json:"rules"`
+	Default                    Default           `yaml:"default" json:"default"`
+	Stickiness                 *Stickiness       `yaml:"stickiness,omitempty" json:"stickiness,omitempty"`
 }
 
 type Decision struct {
@@ -164,6 +165,12 @@ func (d *Definition) hasOptimization() bool {
 
 func (d *Definition) routeProblems() []string {
 	var problems []string
+	checkCost := func(path string, cost *float64) {
+		if cost != nil && (*cost < 0 || math.IsNaN(*cost) || math.IsInf(*cost, 0)) {
+			problems = append(problems, path+" must be a finite number of at least 0.")
+		}
+	}
+
 	check := func(path string, overrides Overrides, policy *Optimization) {
 		if t := overrides.Temperature; t != nil && (math.IsNaN(*t) || math.IsInf(*t, 0)) {
 			problems = append(problems, path+".overrides.temperature must be a finite number.")
@@ -180,14 +187,13 @@ func (d *Definition) routeProblems() []string {
 				problems = append(problems, path+".priority must be weighted, lowest_cost or highest_quality.")
 			}
 		}
-		if cost := policy.MaxEstimatedCostUSD; cost != nil && (*cost < 0 || math.IsNaN(*cost) || math.IsInf(*cost, 0)) {
-			problems = append(problems, path+".max_estimated_cost_usd must be a finite number of at least 0.")
-		}
+		checkCost(path+".max_estimated_cost_usd", policy.MaxEstimatedCostUSD)
 		if quality := policy.MinQuality; quality != nil && (*quality < 0 || *quality > 100) {
 			problems = append(problems, path+".min_quality must be between 0 and 100.")
 		}
 	}
 
+	checkCost("max_estimated_request_cost_usd", d.MaxEstimatedRequestCostUSD)
 	for index, rule := range d.Rules {
 		check(fmt.Sprintf("rules.%d", index), rule.Overrides, rule.Optimization)
 	}
@@ -228,7 +234,7 @@ func parseDocument(slug string, data []byte) (*Document, []string) {
 	if err := yaml.Unmarshal(data, &root); err != nil {
 		return nil, []string{describeYAMLError(err.Error())}
 	}
-	if err := checkYAML(&root); err != nil {
+	if err := checkYAML(&root, ""); err != nil {
 		return nil, []string{err.Error()}
 	}
 
@@ -321,16 +327,36 @@ func describeYAMLError(message string) string {
 	return singleLine(message) + ". Fix the YAML and run this again."
 }
 
-// Typed YAML decoding expands aliases and silently drops null list items.
-func checkYAML(node *yaml.Node) error {
+func isPolicyField(parent, field string) bool {
+	switch parent {
+	case "definition":
+		return field == "max_estimated_request_cost_usd"
+	case "rules", "default":
+		return field == "optimization"
+	case "optimization":
+		return field == "max_estimated_cost_usd" || field == "min_quality" || field == "priority"
+	}
+	return false
+}
+
+// Typed YAML decoding expands aliases and makes null policy fields indistinguishable from omissions.
+func checkYAML(node *yaml.Node, parent string) error {
 	if node.Kind == yaml.AliasNode {
 		return fmt.Errorf("line %d: YAML aliases don't work here. Write the value out.", node.Line)
 	}
-	for _, child := range node.Content {
+	for index, child := range node.Content {
 		if node.Kind == yaml.SequenceNode && child.Kind == yaml.ScalarNode && child.ShortTag() == "!!null" {
 			return fmt.Errorf("line %d: empty list item. Give it a value or remove it.", child.Line)
 		}
-		if err := checkYAML(child); err != nil {
+
+		field := parent
+		if node.Kind == yaml.MappingNode && index%2 == 1 && node.Content[index-1].ShortTag() != "!!merge" {
+			field = node.Content[index-1].Value
+			if child.Kind == yaml.ScalarNode && child.ShortTag() == "!!null" && isPolicyField(parent, field) {
+				return fmt.Errorf("line %d: %s cannot be null. Set a value or omit the field to remove it.", child.Line, field)
+			}
+		}
+		if err := checkYAML(child, field); err != nil {
 			return err
 		}
 	}
@@ -346,7 +372,8 @@ func decodeDefinition(raw json.RawMessage) (*Definition, error) {
 		return nil, err
 	}
 
-	compact, err := json.Marshal(withoutNulls(value))
+	dropNullFields(value)
+	compact, err := json.Marshal(value)
 	if err != nil {
 		return nil, err
 	}
@@ -364,23 +391,19 @@ func decodeDefinition(raw json.RawMessage) (*Definition, error) {
 	return definition, nil
 }
 
-func withoutNulls(value any) any {
+func dropNullFields(value any) {
 	switch typed := value.(type) {
 	case map[string]any:
-		result := map[string]any{}
 		for key, item := range typed {
-			if item != nil {
-				result[key] = withoutNulls(item)
+			if item == nil {
+				delete(typed, key)
+			} else {
+				dropNullFields(item)
 			}
 		}
-		return result
 	case []any:
-		result := make([]any, len(typed))
-		for index, item := range typed {
-			result[index] = withoutNulls(item)
+		for _, item := range typed {
+			dropNullFields(item)
 		}
-		return result
-	default:
-		return value
 	}
 }

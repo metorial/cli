@@ -55,6 +55,13 @@ func (r *routingRepo) git(args ...string) string {
 	r.t.Helper()
 	command := exec.Command("git", append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"}, args...)...)
 	command.Dir = r.path
+	env := slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		key = strings.ToUpper(key)
+		return strings.HasPrefix(key, "GIT_") || strings.HasPrefix(key, "METORIAL_")
+	})
+	command.Env = append(env, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+
 	output, err := command.CombinedOutput()
 	if err != nil {
 		r.t.Fatalf("git %v: %v\n%s", args, err, output)
@@ -144,6 +151,23 @@ func expectText(t *testing.T, output string, expected ...string) {
 		if !strings.Contains(output, text) {
 			t.Fatalf("expected %q in:\n%s", text, output)
 		}
+	}
+}
+
+func TestRoutingRepoIgnoresCallerGitOverrides(t *testing.T) {
+	caller, head := exportedRoutingRepo(t, "original")
+	caller.write("untracked.yaml", "untracked")
+	status := caller.git("status", "--porcelain")
+	t.Setenv("GIT_DIR", filepath.Join(caller.path, ".git"))
+	t.Setenv("GIT_WORK_TREE", caller.path)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(caller.path, ".git", "index"))
+
+	other, _ := exportedRoutingRepo(t, "other")
+	if files := other.git("ls-files"); files != "routing/production/other.yaml" {
+		t.Fatalf("unexpected fixture index: %s", files)
+	}
+	if caller.git("rev-parse", "HEAD") != head || caller.git("status", "--porcelain") != status {
+		t.Fatal("fixture changed the caller's repository")
 	}
 }
 
@@ -303,6 +327,81 @@ func TestVirtualModelsOptimizationRequiresServerSupportAndRoundTrips(t *testing.
 	expectText(t, repo.run(0, "check", "--base", base), "2 unchanged")
 }
 
+func TestVirtualModelsRequestCostLimitRequiresServerSupportAndRoundTrips(t *testing.T) {
+	repo, base := exportedRoutingRepo(t, "alpha")
+	repo.replace("alpha.yaml", "definition:", "definition:\n  max_estimated_request_cost_usd: 0")
+	repo.write("beta.yaml", strings.NewReplacer("alpha", "beta", "cost_usd: 0", "cost_usd: 0.025").Replace(repo.read("alpha.yaml")))
+
+	for _, capabilities := range []struct {
+		optimization, requestCostLimit bool
+		missing                        string
+	}{
+		{false, false, "max_estimated_request_cost_usd"},
+		{true, false, "max_estimated_request_cost_usd"},
+		{false, true, "optimization"},
+	} {
+		repo.server.optimization = capabilities.optimization
+		repo.server.requestCostLimit = capabilities.requestCostLimit
+		for _, args := range [][]string{{"check"}, {"apply", "--dry-run"}, {"apply"}} {
+			output := repo.run(1, append(args, "--base", base)...)
+			if strings.Count(output, "does not report support for "+capabilities.missing) != 2 {
+				t.Fatalf("expected both create and update to be blocked for %+v:\n%s", capabilities, output)
+			}
+		}
+		repo.expectWrites()
+	}
+
+	repo.server.optimization = true
+	repo.server.requestCostLimit = true
+	expectText(t, repo.run(0, "check", "--base", base), "definition.max_estimated_request_cost_usd: (none) -> 0")
+	repo.run(0, "apply", "--base", base)
+	repo.expectWrites("PATCH alpha", "POST beta")
+	for index, want := range []float64{0, 0.025} {
+		definition := repo.server.bodies[index]["definition"].(map[string]any)
+		if got := definition["max_estimated_request_cost_usd"]; got != want {
+			t.Fatalf("saved request cost limit %v, want %v", got, want)
+		}
+	}
+
+	repo.replace("alpha.yaml", "  max_estimated_request_cost_usd: 0\n", "")
+	expectText(t, repo.run(0, "export"), "1 written, 1 unchanged")
+	expectText(t, repo.read("alpha.yaml"), "  max_estimated_request_cost_usd: 0\n")
+	expectText(t, repo.run(0, "check"), "2 unchanged")
+}
+
+func TestVirtualModelsRemovingLiveRequestCostLimitRequiresServerSupport(t *testing.T) {
+	repo := newRoutingRepo(t, "alpha")
+	definition := routingDefinition("vendor/large")
+	definition["max_estimated_request_cost_usd"] = 0
+	repo.server.save("alpha", map[string]any{"definition": definition})
+	repo.run(0, "export")
+	base := repo.commit()
+
+	repo.server.optimization = true
+	repo.server.requestCostLimit = true
+	repo.replace("alpha.yaml", "max_estimated_request_cost_usd: 0", "max_estimated_request_cost_usd:")
+	expectText(t, repo.run(1, "apply", "--base", base), "max_estimated_request_cost_usd cannot be null")
+	repo.expectWrites()
+
+	repo.server.requestCostLimit = false
+	repo.replace("alpha.yaml", "  max_estimated_request_cost_usd:\n", "")
+	expectText(t, repo.run(1, "apply", "--overwrite", "alpha"), "does not report support for max_estimated_request_cost_usd")
+	repo.expectWrites()
+
+	repo.server.optimization = false
+	repo.server.requestCostLimit = true
+	expectText(t, repo.run(1, "apply", "--overwrite", "alpha"), "does not report support for optimization")
+	repo.expectWrites()
+
+	repo.server.optimization = true
+	expectText(t, repo.run(0, "check", "--base", base), "definition.max_estimated_request_cost_usd: 0 -> (none)")
+	repo.run(0, "apply", "--base", base)
+	repo.expectWrites("PATCH alpha")
+	if _, exists := repo.server.bodies[0]["definition"].(map[string]any)["max_estimated_request_cost_usd"]; exists {
+		t.Fatal("expected the request cost limit to be omitted")
+	}
+}
+
 func TestVirtualModelsExportKeepsMatchingFiles(t *testing.T) {
 	repo := newRoutingRepo(t, "alpha", "beta")
 	repo.run(0, "export", "alpha")
@@ -360,6 +459,32 @@ func TestVirtualModelsReadsOnlyBaselineBlobsNeededForComparison(t *testing.T) {
 	check(1, "check")
 }
 
+func TestVirtualModelsOversizedBaselineIsAConflictBeforeReadingBlob(t *testing.T) {
+	repo := newRoutingRepo(t, "alpha")
+	repo.run(0, "export")
+	file := repo.read("alpha.yaml")
+	atLimit := file + strings.Repeat("#", 1024*1024-len(file))
+	repo.write("alpha.yaml", atLimit)
+	valid := repo.commit()
+	repo.write("alpha.yaml", atLimit+"#")
+	oversized := repo.commit()
+
+	repo.write("alpha.yaml", strings.ReplaceAll(file, "vendor/large", "vendor/small"))
+	repo.run(0, "check", "--base", valid)
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+	expectText(t, repo.run(3, "apply", "--base", oversized), "not safe to replace", "--overwrite alpha")
+	repo.expectWrites()
+
+	data, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "git cat-file blob") {
+		t.Fatalf("read an oversized blob:\n%s", data)
+	}
+}
+
 func TestVirtualModelsStopsAtEditsOutsideGit(t *testing.T) {
 	repo := newRoutingRepo(t, "alpha", "beta")
 	empty := repo.commit()
@@ -403,6 +528,19 @@ func TestVirtualModelsStopsAtEditsWhileSaving(t *testing.T) {
 				t.Fatalf("the edit was replaced: %s", encoded)
 			}
 		})
+	}
+}
+
+func TestVirtualModelsDeletionAfterLastReadIsAConflict(t *testing.T) {
+	repo, base := exportedRoutingRepo(t, "alpha", "beta")
+	repo.replace("alpha.yaml", "vendor/large", "vendor/small")
+	repo.replace("beta.yaml", "vendor/large", "vendor/small")
+	repo.server.deleteBeforeSave = "alpha"
+
+	expectText(t, repo.run(3, "apply", "--base", base), "it was deleted while this ran")
+	repo.expectWrites("PATCH alpha")
+	if repo.server.models["alpha"] != nil {
+		t.Fatal("the deleted virtual model was recreated")
 	}
 }
 
@@ -474,7 +612,7 @@ func TestVirtualModelsReportsMissingComparisons(t *testing.T) {
 
 	repo.server.missing["beta"] = true
 	for _, command := range []string{"check", "apply"} {
-		expectText(t, repo.run(2, command, "--base", base), "comparison missing: rule short: vendor/small has no passing comparison with vendor/large (missing). Never compared.", "save the comparison without publishing")
+		expectText(t, repo.run(2, command, "--base", base), "comparison missing: rule short: vendor/small has no passing comparison with vendor/large (missing). Never compared.", "unpublished dashboard draft, including any quality settings", "Approve Comparison", "retry from Git")
 	}
 	repo.expectWrites()
 
@@ -749,7 +887,10 @@ definition:
     %s
 `, test.rule, test.fallback))
 
-			expectText(t, repo.run(0, "check"), "alpha.yaml: create", "note: "+test.route+":", "no comparison scores")
+			expectText(t, repo.run(0, "check"), "alpha.yaml: create", "note: "+test.route+":", "no comparison scores",
+				"Apply the route without min_quality or highest_quality",
+				"Add the quality settings to an unpublished dashboard draft before opening Compare Models",
+				"Approve Comparison, then apply the same settings from Git")
 			stdout, stderr := repo.runWithStderr(0, "apply")
 			expectText(t, stdout, "alpha.yaml: create, saved")
 			expectText(t, stderr, "alpha.yaml: note: "+test.route+":", "no comparison scores", "alpha.yaml: saved")

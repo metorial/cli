@@ -27,6 +27,7 @@ type routingServer struct {
 	legacy                 bool
 	versionOnly            bool
 	optimization           bool
+	requestCostLimit       bool
 	failWrites             map[string]int
 	missing                map[string]bool
 	invalid                map[string]string
@@ -34,6 +35,7 @@ type routingServer struct {
 	deleteBeforeCheck      string
 	editBeforeRead         string
 	editBeforeSave         string
+	deleteBeforeSave       string
 	metadataEditBeforeSave string
 }
 
@@ -60,7 +62,7 @@ func (s *routingServer) put(slug, model string) {
 
 func routingDefinition(model string) map[string]any {
 	return map[string]any{
-		"decision": nil, "signals": nil, "stickiness": nil,
+		"decision": nil, "signals": nil, "stickiness": nil, "max_estimated_request_cost_usd": nil,
 		"rules":   []any{map[string]any{"id": "short", "description": nil, "when": "request.input_tokens < 100", "models": []any{map[string]any{"model": model, "weight": nil}}, "overrides": nil}},
 		"default": map[string]any{"models": []any{map[string]any{"model": "vendor/large", "weight": nil}}, "overrides": nil},
 	}
@@ -125,6 +127,9 @@ func (s *routingServer) handle(writer http.ResponseWriter, request *http.Request
 		if s.editBeforeSave == slug {
 			s.put(slug, "vendor/edited")
 		}
+		if s.deleteBeforeSave == slug {
+			delete(s.models, slug)
+		}
 		if s.metadataEditBeforeSave != "" {
 			s.models[slug][s.metadataEditBeforeSave] = "Dashboard edit"
 		}
@@ -147,6 +152,10 @@ func (s *routingServer) handle(writer http.ResponseWriter, request *http.Request
 		s.put(slug, "")
 		s.save(slug, body)
 	case http.MethodPatch:
+		if s.models[slug] == nil {
+			reply(404, map[string]any{"message": "Not found", "code": "not_found"})
+			return
+		}
 		if expected := body["expected_version_id"]; !s.legacy && expected != s.versionID(slug) {
 			reply(409, map[string]any{"message": "The live version changed", "code": "conflict"})
 			return
@@ -208,6 +217,9 @@ func (s *routingServer) validation(body map[string]any) map[string]any {
 	}
 	if s.optimization {
 		result["supports_optimization"] = true
+	}
+	if s.requestCostLimit {
+		result["supports_request_cost_limit"] = true
 	}
 	if s.legacy {
 		return result

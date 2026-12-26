@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -35,7 +36,7 @@ func readBaseline(ctx context.Context, folder, ref string) (*baseline, error) {
 	}
 	result := &baseline{root: root, commit: strings.TrimSpace(string(commit)), blobs: map[string]string{}}
 
-	tree, err := git(ctx, root, "ls-tree", "-z", result.commit, "--", "./"+prefix)
+	tree, err := git(ctx, root, "ls-tree", "-z", "-l", result.commit, "--", "./"+prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -44,13 +45,14 @@ func readBaseline(ctx context.Context, folder, ref string) (*baseline, error) {
 		parts := strings.Fields(details)
 		name, inFolder := strings.CutPrefix(name, prefix)
 		slug, isFile := strings.CutSuffix(name, fileExtension)
-		if !ok || !inFolder || !isFile || len(parts) != 3 || !slugPattern.MatchString(slug) {
+		if !ok || !inFolder || !isFile || len(parts) != 4 || !slugPattern.MatchString(slug) {
 			continue
 		}
 
-		// A link or directory still counts as present, but can never match a live model.
+		// Links, directories and oversized files count as present but cannot match a live model.
 		blob := ""
-		if parts[0] == "100644" || parts[0] == "100755" {
+		size, err := strconv.ParseUint(parts[3], 10, 64)
+		if (parts[0] == "100644" || parts[0] == "100755") && err == nil && size <= maxFileBytes {
 			blob = parts[2]
 			result.hasFiles = true
 		}

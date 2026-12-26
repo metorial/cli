@@ -5,9 +5,12 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 const fullDefinition = `{
+  "max_estimated_request_cost_usd": 0.025,
   "decision": {"model": "clef-flash", "connection_id": null, "timeout_ms": 400, "on_error": null,
     "context": {"prior_turns": null, "max_chars": null, "include_system": false, "include_tool_names": null}},
   "signals": {
@@ -31,6 +34,7 @@ const fullDefinition = `{
 const fullFile = `slug: smart
 name: Smart
 definition:
+  max_estimated_request_cost_usd: 0.025
   decision:
     model: clef-flash
     timeout_ms: 400
@@ -111,6 +115,15 @@ func TestDecodeDefinitionRefusesUnknownSettings(t *testing.T) {
 	}
 }
 
+func TestDropNullFieldsPreservesListPositionsAndNumbers(t *testing.T) {
+	value := []any{nil, map[string]any{"unset": nil, "value": json.Number("9007199254740993")}}
+	dropNullFields(value)
+	got, err := json.Marshal(value)
+	if err != nil || string(got) != `[null,{"value":9007199254740993}]` {
+		t.Fatalf("unexpected result: %s (%v)", got, err)
+	}
+}
+
 func TestEmptySettingsAreOmittedAndExplicitValuesSurvive(t *testing.T) {
 	data := `slug: smart
 name: Smart
@@ -146,6 +159,46 @@ definition:
 	}
 	if _, err := document.encode(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRequestCostLimitRejectsInvalidSettings(t *testing.T) {
+	for _, value := range []string{"-0.01", ".nan", ".inf", "-.inf", `"0.025"`, "false"} {
+		data := strings.Replace(fullFile, "0.025", value, 1)
+		if _, problems := parseDocument("smart", []byte(data)); len(problems) == 0 {
+			t.Errorf("accepted invalid request cost limit %s in YAML", value)
+		}
+	}
+
+	for _, value := range []string{"-0.01", "1e999", `"0.025"`, "false"} {
+		data := strings.Replace(fullDefinition, "0.025", value, 1)
+		if _, err := decodeDefinition(json.RawMessage(data)); err == nil {
+			t.Errorf("accepted invalid request cost limit %s in the live definition", value)
+		}
+	}
+}
+
+func TestExplicitNullPolicyFieldsAreRejected(t *testing.T) {
+	for field, prefix := range map[string]string{
+		"max_estimated_request_cost_usd": "  ",
+		"optimization":                   "  default:\n    ",
+		"max_estimated_cost_usd":         "  default:\n    optimization:\n      ",
+		"min_quality":                    "  rules:\n    - id: first\n      optimization:\n        ",
+		"priority":                       "  default:\n    optimization:\n      ",
+	} {
+		for _, value := range []string{"", "null", "~"} {
+			data := "slug: smart\nname: Smart\ndefinition:\n" + prefix + field + ": " + value + "\n"
+			_, problems := parseDocument("smart", []byte(data))
+			if !strings.Contains(strings.Join(problems, " "), field+" cannot be null") {
+				t.Errorf("expected %s: %q to be rejected, got %v", field, value, problems)
+			}
+		}
+	}
+
+	data := "slug: smart\nname: Smart\ndefinition:\n  <<: {max_estimated_request_cost_usd: null}\n"
+	_, problems := parseDocument("smart", []byte(data))
+	if !strings.Contains(strings.Join(problems, " "), "max_estimated_request_cost_usd cannot be null") {
+		t.Errorf("expected merged null field to be rejected, got %v", problems)
 	}
 }
 
@@ -331,6 +384,17 @@ func TestRuleNamedNoneIsDistinctFromEmptyOrder(t *testing.T) {
 	diff := strings.Join(changesBetween(t, live, file), "\n")
 	if !strings.Contains(diff, "definition.rules, order: (none) -> none") {
 		t.Fatalf("missing rule order: %s", diff)
+	}
+}
+
+func TestFlattenFindsRuleIDAfterOtherFields(t *testing.T) {
+	var root yaml.Node
+	if err := yaml.Unmarshal([]byte("- description: First\n  id: short\n"), &root); err != nil {
+		t.Fatal(err)
+	}
+	settings := flatten(root.Content[0], "definition.rules")
+	if len(settings) != 2 || settings[0].path != "definition.rules.short.description" {
+		t.Fatalf("unexpected settings: %v", settings)
 	}
 }
 

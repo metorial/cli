@@ -93,6 +93,9 @@ func (c *change) recordSaveResult(err error) int {
 	case apiclient.HasErrorCode(err, comparisonRequiredCode):
 		c.Comparisons = append(c.Comparisons, singleLine(err.Error()))
 		return exitComparisonMissing
+	case c.Action == actionUpdate && apiclient.IsStatus(err, http.StatusNotFound):
+		c.Conflicts = append(c.Conflicts, "it was deleted while this ran. Run this again.")
+		return exitEditedOutsideGit
 	case apiclient.IsStatus(err, http.StatusConflict):
 		c.Conflicts = append(c.Conflicts, "it was edited or created while this ran, so it was not saved. Run this again. ("+singleLine(err.Error())+")")
 		return exitEditedOutsideGit

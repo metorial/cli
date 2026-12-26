@@ -269,7 +269,7 @@ func (c *change) warnAboutMissingScores() {
 		if !requiresScore {
 			return
 		}
-		c.Warnings = append(c.Warnings, route+": a new virtual model has no comparison scores. Requests on this route will fail. Remove min_quality and highest_quality, apply the route, approve a comparison, then add the quality settings.")
+		c.Warnings = append(c.Warnings, route+": a new virtual model has no comparison scores. Requests on this route will fail. Apply the route without min_quality or highest_quality. Add the quality settings to an unpublished dashboard draft before opening Compare Models. Choose Approve Comparison, then apply the same settings from Git.")
 	}
 
 	for _, rule := range c.document.Definition.Rules {
@@ -296,8 +296,15 @@ func (c *change) validate(api client) error {
 		c.Errors = append(c.Errors, "the server did not confirm that the definition is valid. Check the server version and try again.")
 		return nil
 	}
-	if len(result.Errors) == 0 && !result.SupportsOptimization && (c.document.Definition.hasOptimization() || c.live != nil && c.live.Definition.hasOptimization()) {
+
+	hasRequestCostLimit := c.document.Definition.MaxEstimatedRequestCostUSD != nil ||
+		c.live != nil && c.live.Definition.MaxEstimatedRequestCostUSD != nil
+	if len(result.Errors) == 0 && !result.SupportsOptimization &&
+		(hasRequestCostLimit || c.document.Definition.hasOptimization() || c.live != nil && c.live.Definition.hasOptimization()) {
 		c.Errors = append(c.Errors, "this server does not report support for optimization. Upgrade the gateway and API before applying these rules.")
+	}
+	if hasRequestCostLimit && !result.SupportsRequestCostLimit {
+		c.Errors = append(c.Errors, "this server does not report support for max_estimated_request_cost_usd. Upgrade the gateway and API before applying these rules.")
 	}
 	if len(result.Errors) == 0 && c.Action == actionUpdate && !result.SupportsMetadataPrecondition &&
 		(c.document.Name != c.live.Name || c.document.Description != c.live.Description) {

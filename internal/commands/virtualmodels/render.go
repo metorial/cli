@@ -86,9 +86,9 @@ func (p *plan) render(writer io.Writer) {
 
 func (c *change) comparisonAdvice() string {
 	if c.Action == actionCreate {
-		return "This slug belonged to a deleted virtual model, whose requests would go to the new one. Choose another slug, or restore the original targets without quality settings before comparing alternatives."
+		return "This slug belonged to a deleted virtual model, whose requests would go to the new one. Choose another slug, or restore the original targets without quality settings. Put the intended changes in an unpublished dashboard draft before opening Compare Models."
 	}
-	return "To add one: make the same change to " + show(c.Slug) + " in the dashboard, compare the models, save the comparison without publishing, then run this again."
+	return "Make the same changes to " + show(c.Slug) + " in an unpublished dashboard draft, including any quality settings. Open Compare Models, run and grade the cases, then choose Approve Comparison. Leave the draft unpublished and retry from Git."
 }
 
 func (p *plan) count(wanted action) int {

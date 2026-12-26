@@ -53,6 +53,7 @@ func (v virtualModel) document() (*Document, error) {
 type validation struct {
 	Valid                        *bool `json:"valid"`
 	SupportsOptimization         bool  `json:"supports_optimization"`
+	SupportsRequestCostLimit     bool  `json:"supports_request_cost_limit"`
 	SupportsMetadataPrecondition bool  `json:"supports_metadata_precondition"`
 	Errors                       []struct {
 		Path    string `json:"path"`

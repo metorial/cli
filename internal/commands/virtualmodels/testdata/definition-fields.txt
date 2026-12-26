@@ -20,6 +20,7 @@ default.overrides
 default.overrides.max_output_tokens
 default.overrides.reasoning_effort
 default.overrides.temperature
+max_estimated_request_cost_usd
 rules
 rules.description
 rules.id
