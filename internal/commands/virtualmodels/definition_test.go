@@ -178,9 +178,28 @@ func TestRequestCostLimitRejectsInvalidSettings(t *testing.T) {
 	}
 }
 
-func TestExplicitNullPolicyFieldsAreRejected(t *testing.T) {
+func TestBlankOptionalSettingsAreRejected(t *testing.T) {
 	for field, prefix := range map[string]string{
 		"max_estimated_request_cost_usd": "  ",
+		"decision":                       "  ",
+		"connection_id":                  "  decision:\n    ",
+		"timeout_ms":                     "  decision:\n    ",
+		"on_error":                       "  decision:\n    ",
+		"context":                        "  decision:\n    ",
+		"prior_turns":                    "  decision:\n    context:\n      ",
+		"max_chars":                      "  decision:\n    context:\n      ",
+		"include_system":                 "  decision:\n    context:\n      ",
+		"include_tool_names":             "  decision:\n    context:\n      ",
+		"signals":                        "  ",
+		"options":                        "  signals:\n    topic:\n      ",
+		"levels":                         "  signals:\n    size:\n      ",
+		"weight":                         "  default:\n    models:\n      - model: a/one\n        ",
+		"overrides":                      "  default:\n    ",
+		"reasoning_effort":               "  rules:\n    - id: first\n      overrides:\n        ",
+		"max_output_tokens":              "  default:\n    overrides:\n      ",
+		"temperature":                    "  default:\n    overrides:\n      ",
+		"stickiness":                     "  ",
+		"ttl_seconds":                    "  stickiness:\n    ",
 		"optimization":                   "  default:\n    ",
 		"max_estimated_cost_usd":         "  default:\n    optimization:\n      ",
 		"min_quality":                    "  rules:\n    - id: first\n      optimization:\n        ",
@@ -193,12 +212,41 @@ func TestExplicitNullPolicyFieldsAreRejected(t *testing.T) {
 				t.Errorf("expected %s: %q to be rejected, got %v", field, value, problems)
 			}
 		}
+		for _, value := range []string{`""`, "''", `"  "`} {
+			data := "slug: smart\nname: Smart\ndefinition:\n" + prefix + field + ": " + value + "\n"
+			if _, problems := parseDocument("smart", []byte(data)); len(problems) == 0 {
+				t.Errorf("accepted blank %s: %s", field, value)
+			}
+		}
 	}
 
 	data := "slug: smart\nname: Smart\ndefinition:\n  <<: {max_estimated_request_cost_usd: null}\n"
 	_, problems := parseDocument("smart", []byte(data))
 	if !strings.Contains(strings.Join(problems, " "), "max_estimated_request_cost_usd cannot be null") {
 		t.Errorf("expected merged null field to be rejected, got %v", problems)
+	}
+}
+
+func TestBlankDescriptionsAndOptionTextsAreAllowed(t *testing.T) {
+	data := `slug: smart
+name: Smart
+description: ""
+definition:
+  signals:
+    options: {type: choice, instructions: Pick, options: {on_error: "", priority: ""}}
+  rules:
+    - id: first
+      description: ""
+      when: 'true'
+      models: [{model: a/one}]
+  default: {models: [{model: a/two}]}
+`
+	document, problems := parseDocument("smart", []byte(data))
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	if _, err := document.encode(); err != nil {
+		t.Fatal(err)
 	}
 }
 

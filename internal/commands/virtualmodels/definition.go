@@ -327,19 +327,27 @@ func describeYAMLError(message string) string {
 	return singleLine(message) + ". Fix the YAML and run this again."
 }
 
-func isPolicyField(parent, field string) bool {
+func isOptionalSetting(parent, field string) bool {
 	switch parent {
 	case "definition":
-		return field == "max_estimated_request_cost_usd"
+		return field == "max_estimated_request_cost_usd" || field == "decision" || field == "signals" || field == "stickiness"
+	case "decision":
+		return field == "connection_id" || field == "timeout_ms" || field == "on_error" || field == "context"
+	case "signal":
+		return field == "options" || field == "levels"
 	case "rules", "default":
-		return field == "optimization"
-	case "optimization":
-		return field == "max_estimated_cost_usd" || field == "min_quality" || field == "priority"
+		return field == "overrides" || field == "optimization"
+	case "models":
+		return field == "weight"
+	case "stickiness":
+		return field == "ttl_seconds"
+	case "context", "overrides", "optimization":
+		return true
 	}
 	return false
 }
 
-// Typed YAML decoding expands aliases and makes null policy fields indistinguishable from omissions.
+// Typed YAML decoding expands aliases and can turn blank settings into omissions.
 func checkYAML(node *yaml.Node, parent string) error {
 	if node.Kind == yaml.AliasNode {
 		return fmt.Errorf("line %d: YAML aliases don't work here. Write the value out.", node.Line)
@@ -352,8 +360,21 @@ func checkYAML(node *yaml.Node, parent string) error {
 		field := parent
 		if node.Kind == yaml.MappingNode && index%2 == 1 && node.Content[index-1].ShortTag() != "!!merge" {
 			field = node.Content[index-1].Value
-			if child.Kind == yaml.ScalarNode && child.ShortTag() == "!!null" && isPolicyField(parent, field) {
-				return fmt.Errorf("line %d: %s cannot be null. Set a value or omit the field to remove it.", child.Line, field)
+			if child.Kind == yaml.ScalarNode && isOptionalSetting(parent, field) {
+				if child.ShortTag() == "!!null" {
+					return fmt.Errorf("line %d: %s cannot be null. Set a value or omit the field to remove it.", child.Line, field)
+				}
+				// These plain strings would be omitted before the server could validate them.
+				switch field {
+				case "connection_id", "on_error", "reasoning_effort":
+					if strings.TrimSpace(child.Value) == "" {
+						return fmt.Errorf("line %d: %s cannot be blank. Set a value or omit the field to remove it.", child.Line, field)
+					}
+				}
+			}
+			if parent == "signals" {
+				// Signal names are user-defined and can match settings such as "options".
+				field = "signal"
 			}
 		}
 		if err := checkYAML(child, field); err != nil {

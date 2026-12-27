@@ -297,19 +297,7 @@ func (c *change) validate(api client) error {
 		return nil
 	}
 
-	hasRequestCostLimit := c.document.Definition.MaxEstimatedRequestCostUSD != nil ||
-		c.live != nil && c.live.Definition.MaxEstimatedRequestCostUSD != nil
-	if len(result.Errors) == 0 && !result.SupportsOptimization &&
-		(hasRequestCostLimit || c.document.Definition.hasOptimization() || c.live != nil && c.live.Definition.hasOptimization()) {
-		c.Errors = append(c.Errors, "this server does not report support for optimization. Upgrade the gateway and API before applying these rules.")
-	}
-	if hasRequestCostLimit && !result.SupportsRequestCostLimit {
-		c.Errors = append(c.Errors, "this server does not report support for max_estimated_request_cost_usd. Upgrade the gateway and API before applying these rules.")
-	}
-	if len(result.Errors) == 0 && c.Action == actionUpdate && !result.SupportsMetadataPrecondition &&
-		(c.document.Name != c.live.Name || c.document.Description != c.live.Description) {
-		c.Errors = append(c.Errors, "this server cannot protect concurrent name or description edits. Upgrade the gateway and API before applying metadata changes.")
-	}
+	c.checkCapabilities(result)
 
 	// A parse failure can return null before the server looks up the version.
 	if c.Action == actionUnchanged && len(result.Errors) > 0 && (result.CurrentVersionID == nil || string(result.CurrentVersionID) == "null") {
@@ -337,6 +325,27 @@ func (c *change) validate(api client) error {
 		return nil
 	}
 	return c.checkComparisons(result.ModelChanges)
+}
+
+func (c *change) checkCapabilities(result validation) {
+	// A definition error can arrive before the server sets any support flags.
+	if len(result.Errors) > 0 {
+		return
+	}
+
+	hasRequestCostLimit := c.document.Definition.MaxEstimatedRequestCostUSD != nil ||
+		c.live != nil && c.live.Definition.MaxEstimatedRequestCostUSD != nil
+	if !result.SupportsOptimization &&
+		(hasRequestCostLimit || c.document.Definition.hasOptimization() || c.live != nil && c.live.Definition.hasOptimization()) {
+		c.Errors = append(c.Errors, "this server does not report support for optimization. Upgrade the gateway and API before applying these rules.")
+	}
+	if hasRequestCostLimit && !result.SupportsRequestCostLimit {
+		c.Errors = append(c.Errors, "this server does not report support for max_estimated_request_cost_usd. Upgrade the gateway and API before applying these rules.")
+	}
+	if c.Action == actionUpdate && !result.SupportsMetadataPrecondition &&
+		(c.document.Name != c.live.Name || c.document.Description != c.live.Description) {
+		c.Errors = append(c.Errors, "this server cannot protect concurrent name or description edits. Upgrade the gateway and API before applying metadata changes.")
+	}
 }
 
 func (c *change) checkVersion(raw json.RawMessage) {
