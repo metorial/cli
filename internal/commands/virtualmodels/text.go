@@ -19,6 +19,14 @@ func show(text string) string {
 	return text
 }
 
+func showNames(names []string) []string {
+	shown := make([]string, len(names))
+	for i, name := range names {
+		shown[i] = show(name)
+	}
+	return shown
+}
+
 func singleLine(text string) string {
 	return withoutCommands(strings.Join(strings.FieldsFunc(text, func(char rune) bool { return unicode.IsSpace(char) || !unicode.IsPrint(char) }), " "))
 }

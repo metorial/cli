@@ -402,6 +402,58 @@ func TestVirtualModelsRemovingLiveRequestCostLimitRequiresServerSupport(t *testi
 	}
 }
 
+func TestVirtualModelsRequestCostLimitRequiresServerSupportAndKeepsZero(t *testing.T) {
+	repo, base := exportedRoutingRepo(t, "alpha")
+	original := repo.read("alpha.yaml")
+	repo.replace("alpha.yaml", "definition:", "definition:\n  max_estimated_request_cost_usd: 0")
+	repo.write("beta.yaml", strings.ReplaceAll(repo.read("alpha.yaml"), "alpha", "beta"))
+
+	repo.server.requestCostLimit = true
+	expectText(t, repo.run(1, "apply", "--base", base), "does not report support for optimization")
+	repo.server.optimization = true
+	repo.server.requestCostLimit = false
+	expectText(t, repo.run(1, "apply", "--base", base), "does not report support for max_estimated_request_cost_usd")
+	repo.expectWrites()
+
+	repo.server.requestCostLimit = true
+	expectText(t, repo.run(0, "check", "--base", base), "definition.max_estimated_request_cost_usd: (none) -> 0")
+	repo.run(0, "apply", "--base", base)
+	repo.expectWrites("PATCH alpha", "POST beta")
+	for _, body := range repo.server.bodies {
+		if body["definition"].(map[string]any)["max_estimated_request_cost_usd"] != 0.0 {
+			t.Fatalf("missing zero request cost limit: %v", body)
+		}
+	}
+
+	repo.write("alpha.yaml", original)
+	expectText(t, repo.run(0, "export"), "1 written, 1 unchanged")
+	expectText(t, repo.read("alpha.yaml"), "  max_estimated_request_cost_usd: 0\n")
+
+	if err := os.Remove(repo.file("beta.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	base = repo.commit()
+	repo.write("alpha.yaml", original)
+	repo.server.requestCostLimit = false
+	expectText(t, repo.run(1, "apply", "--base", base), "definition.max_estimated_request_cost_usd: 0 -> (none)", "does not report support for max_estimated_request_cost_usd")
+	repo.expectWrites("PATCH alpha", "POST beta")
+}
+
+func TestVirtualModelsExportRejectsSkippedNameCollisionsBeforeWriting(t *testing.T) {
+	repo := newRoutingRepo(t, "alpha", "beta")
+	repo.write("BeTa.YaMl", "local changes\n")
+
+	expectText(t, repo.run(1, "export"), "BeTa.YaMl", "beta.yaml", "Nothing was written")
+	if got := repo.read("BeTa.YaMl"); got != "local changes\n" {
+		t.Fatalf("skipped file was overwritten: %q", got)
+	}
+	if files, err := os.ReadDir(repo.folder); err != nil || len(files) != 1 {
+		t.Fatalf("a failed export left files: %v, %v", files, err)
+	}
+
+	expectText(t, repo.run(0, "export", "alpha"), "alpha.yaml: written", "BeTa.YaMl")
+}
+
 func TestVirtualModelsExportKeepsMatchingFiles(t *testing.T) {
 	repo := newRoutingRepo(t, "alpha", "beta")
 	repo.run(0, "export", "alpha")

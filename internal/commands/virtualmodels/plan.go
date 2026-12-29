@@ -90,7 +90,7 @@ func buildPlan(ctx context.Context, api client, options planOptions) (*plan, err
 
 	result := &plan{Models: []*change{}, LiveOnly: []string{}, Warnings: []string{}}
 	if len(skipped) > 0 {
-		result.Warnings = append(result.Warnings, fmt.Sprintf("Skipped, because only %s files directly in the folder are read: %s", fileExtension, strings.Join(skipped, ", ")))
+		result.Warnings = append(result.Warnings, fmt.Sprintf("Skipped, because only %s files directly in the folder are read: %s", fileExtension, strings.Join(showNames(skipped), ", ")))
 	}
 	planned := map[string]bool{}
 	for _, file := range files {

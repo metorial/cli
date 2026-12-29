@@ -51,7 +51,7 @@ func readFolder(root *os.Root) ([]sourceFile, []string, error) {
 		slug, ok := strings.CutSuffix(name, fileExtension)
 		if !ok {
 			if entry.IsDir() || strings.EqualFold(filepath.Ext(name), fileExtension) {
-				skipped = append(skipped, show(name))
+				skipped = append(skipped, name)
 			}
 			continue
 		}

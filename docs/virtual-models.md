@@ -4,7 +4,7 @@
 
 ## Files and targets
 
-Use a regular file named after the slug, such as `assistant.yaml`, directly in the instance folder. Use a rule’s `description` for notes. Export drops YAML comments when rewriting a file.
+Use a regular file named after the slug, such as `assistant.yaml`, directly in the instance folder. Export stops before writing if a skipped name such as `Assistant.YAML` differs from an output name only in case. Use a rule’s `description` for notes. Export drops YAML comments when rewriting a file.
 
 The first matching rule picks the models. The default route handles everything else. Targets must resolve to catalog or custom models. A new virtual model slug can hide a target used by another route. Choose a different slug or switch the affected route to a provider-qualified name in the same deployment.
 

@@ -252,6 +252,11 @@ definition:
 
 func TestOptimizationRejectsInvalidSettings(t *testing.T) {
 	for old, changes := range map[string]map[string]string{
+		"max_estimated_request_cost_usd: 0.025": {
+			"max_estimated_request_cost_usd: -0.01": "max_estimated_request_cost_usd must be a finite number",
+			"max_estimated_request_cost_usd: .nan":  "max_estimated_request_cost_usd must be a finite number",
+			"max_estimated_request_cost_usd: .inf":  "max_estimated_request_cost_usd must be a finite number",
+		},
 		"temperature: 0": {
 			"temperature: .nan":  "rules.0.overrides.temperature",
 			"temperature: -.inf": "rules.0.overrides.temperature",
@@ -280,6 +285,10 @@ func TestOptimizationRejectsInvalidSettings(t *testing.T) {
 				}
 			})
 		}
+	}
+
+	if _, err := decodeDefinition(json.RawMessage(`{"max_estimated_request_cost_usd": -1}`)); err == nil {
+		t.Fatal("accepted a negative request cost limit in a live definition")
 	}
 
 	for _, field := range []string{`"priority": "cheap"`, `"min_quality": 101`, `"max_estimated_cost_usd": -1`, `"unknown": 1`} {

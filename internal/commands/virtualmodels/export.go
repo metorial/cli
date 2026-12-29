@@ -49,7 +49,7 @@ func export(api client, path string, slugs []string) (*exportResult, error) {
 	}
 
 	// Collected first, so that nothing is written when one of them can't be exported.
-	result := &exportResult{Written: []string{}, Unchanged: []string{}, WithoutLive: []string{}, Skipped: skipped}
+	result := &exportResult{Written: []string{}, Unchanged: []string{}, WithoutLive: []string{}, Skipped: showNames(skipped)}
 	changed := map[string][]byte{}
 	for _, slug := range wanted {
 		if !slugPattern.MatchString(slug) {
@@ -72,6 +72,13 @@ func export(api client, path string, slugs []string) (*exportResult, error) {
 			return nil, fmt.Errorf("metorial: can't export %s. Nothing was written: %s", slug, singleLine(err.Error()))
 		}
 		changed[slug+fileExtension] = data
+	}
+
+	for _, name := range skipped {
+		targetName := strings.ToLower(name)
+		if _, ok := changed[targetName]; ok {
+			return nil, fmt.Errorf("metorial: can't export %s because it conflicts with %s. Rename the skipped file first. Nothing was written.", targetName, show(name))
+		}
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(changed)) {
