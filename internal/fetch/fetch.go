@@ -3,6 +3,7 @@ package fetch
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -108,6 +109,14 @@ func send(runtime config.Runtime, requestURL *url.URL, method string, headers ma
 		Body:    payload,
 	})
 	if response == nil {
+		var failed *url.Error
+		if errors.As(err, &failed) {
+			// The transport error contains the full URL, including user info and query.
+			safe := *failed
+			safe.URL = config.Address(runtime.APIHostURL)
+			return nil, fmt.Errorf("metorial: request failed: %w", &safe)
+		}
+
 		return nil, err
 	}
 
@@ -137,7 +146,7 @@ func ResolveURL(apiHostURL *url.URL, target string) (*url.URL, error) {
 	if strings.Contains(value, "://") {
 		parsed, err := url.Parse(value)
 		if err != nil {
-			return nil, fmt.Errorf("metorial: invalid request URL %q: %w", target, err)
+			return nil, errors.New("metorial: invalid request URL")
 		}
 
 		if !config.SameServer(apiHostURL, parsed) {
@@ -153,7 +162,7 @@ func ResolveURL(apiHostURL *url.URL, target string) (*url.URL, error) {
 
 	parsed, err := url.Parse(value)
 	if err != nil {
-		return nil, fmt.Errorf("metorial: invalid request path %q: %w", target, err)
+		return nil, errors.New("metorial: invalid request path")
 	}
 
 	resolved := apiHostURL.JoinPath(parsed.EscapedPath())

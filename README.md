@@ -3,7 +3,7 @@
 Metorial ships two command line tools:
 
 - **`metorial`** — consumer / agent CLI for connecting your portal's integrations and calling MCP tools
-- **`metorial-admin`** — generated admin CLI for Magnetar API resources, raw requests, and examples
+- **`metorial-admin`** — manage your organization, configure AI Gateway routing, and make API requests
 
 Both are agent-first: they are meant to be used by developers and by agents.
 
@@ -105,17 +105,9 @@ metorial-admin fetch /providers
 metorial-admin example list
 ```
 
-Admin commands are generated from the Magnetar API. To regenerate them (requires a running API):
-
-```bash
-make generate
-```
-
-The generator reads `manifest/admin.yaml` and writes `internal/generated/admin/catalog.go`.
-
 ### Sandbox shells and files
 
-`sandbox machines shell` and `sandbox machines files` are hand-written and connect directly to a running sandbox machine.
+Open a shell on a running sandbox machine or transfer files between the machine and your computer.
 
 ```bash
 # Interactive login shell (like ssh); dropped connections resume automatically
@@ -145,6 +137,47 @@ metorial-admin files upload ./logo.png --purpose organization_image
 metorial-admin files upload ./build-context --purpose sandbox_image_build_context
 ```
 
+### Routing rules in Git
+
+Use `metorial-admin virtual-models` to review AI Gateway routing changes in Git before making them live.
+Keep a separate folder for each instance.
+
+In your Git repository, sign in and export the current routes to an empty folder. Replace
+`YOUR_INSTANCE_ID` with your instance ID, or pass `--instance` to each command. Export can
+overwrite local edits, so commit the snapshot before changing any files.
+
+```bash
+metorial-admin login
+export METORIAL_INSTANCE_ID=YOUR_INSTANCE_ID
+metorial-admin virtual-models export routing/production
+git add routing/production
+git commit -m "Save current production routes"
+LAST_APPLIED=$(git rev-parse HEAD)
+```
+
+Edit a model's `<slug>.yaml` file and commit your changes. Both commands below preview the
+changes without saving them. `--base` lets the CLI spot edits made in the dashboard since
+your last deployment.
+
+```bash
+metorial-admin virtual-models check routing/production --base "$LAST_APPLIED"
+metorial-admin virtual-models apply routing/production --base "$LAST_APPLIED" --dry-run
+```
+
+Once you've reviewed the changes, apply them from a clean checkout. Each save goes live
+immediately. Record the new commit as `LAST_APPLIED` only if the whole deployment succeeds.
+
+```bash
+metorial-admin virtual-models apply routing/production --base "$LAST_APPLIED" &&
+  LAST_APPLIED=$(git rev-parse HEAD)
+```
+
+For an empty instance, start with the [example YAML](docs/virtual-models.md#cost-and-quality)
+and omit `--base` on the first deployment. Removing a file leaves the model live.
+
+See [Managing virtual models](docs/virtual-models.md) for quality comparisons, conflicts,
+rollbacks and a GitHub Actions example.
+
 ### Personal integrations
 
 A signed-in member of a claimed organization can connect an existing integration
@@ -161,7 +194,6 @@ metorial-admin integrations personal tools <server-id>
 Setup opens the browser and returns the IDs for resuming. Finish deploys and
 verifies the connection. The CLI uses its existing sign-in and keeps the
 short-lived consumer credential in memory.
-
 
 ## Skills
 
@@ -181,7 +213,7 @@ metorial skills files put release-notes /references/api.md -f ./api.md
 metorial skills files rm release-notes /references/old.md
 ```
 
-`pull`, `push` and `status` work the same way in both CLIs. For single files, `metorial-admin` has the generated `skills files list/get/put/delete/move/batch` commands instead of `ls/cat/put -f/rm`.
+`pull`, `push` and `status` work the same way in both CLIs. For single files, `metorial-admin` has the `skills files list/get/put/delete/move/batch` commands instead of `ls/cat/put -f/rm`.
 
 `pull` records the version of every file in `.metorial/skill.json`. Before each batch of up to 100 changes, `push` checks that none of the files it touches changed remotely, and every change also carries the recorded version as a precondition, so edits someone made in the dashboard in the meantime are not overwritten. Batches are not atomic: if the server rejects a change, the changes before it stay applied and are recorded locally, so `status` shows what is left. `push` never deletes `/SKILL.md`. Markdown files become collaboratively editable documents; other files are uploaded as-is.
 
@@ -204,4 +236,4 @@ metorial-admin <command> --help
 - [Sessions](https://metorial.com/docs/concepts-sessions)
 - [Projects and organizations](https://metorial.com/docs/concepts-projects-organizations)
 
-For a shorter install-first guide, see `cli.metorial.com/cli.md` in this repository or visit [cli.metorial.com](https://cli.metorial.com).
+For a shorter installation guide, visit [cli.metorial.com](https://cli.metorial.com).

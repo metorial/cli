@@ -248,12 +248,8 @@ func runLogin(command *cobra.Command, ctx commandutil.Context, apiHostFlag strin
 	}
 
 	subjectType := ctx.App.SubjectType()
-	defaultHost := store.Settings().DefaultAPIHost
-	if currentProfile, ok := store.CurrentProfileFor(subjectType); ok && strings.TrimSpace(currentProfile.APIHost) != "" {
-		defaultHost = currentProfile.APIHost
-	}
-
-	apiHostURL, err := config.ResolveAPIHostWithDefault(apiHostFlag, defaultHost)
+	currentProfile, _ := store.CurrentProfileFor(subjectType)
+	apiHostURL, err := config.ResolveAPIHostWithProfile(apiHostFlag, currentProfile, store.Settings().DefaultAPIHost)
 	if err != nil {
 		return err
 	}

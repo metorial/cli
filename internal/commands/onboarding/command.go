@@ -79,12 +79,8 @@ func runSignup(command *cobra.Command, ctx commandutil.Context, region string) e
 	}
 
 	subjectType := ctx.App.SubjectType()
-	defaultHost := store.Settings().DefaultAPIHost
-	if currentProfile, ok := store.CurrentProfileFor(subjectType); ok && strings.TrimSpace(currentProfile.APIHost) != "" {
-		defaultHost = currentProfile.APIHost
-	}
-
-	apiHostURL, err := config.ResolveAPIHostWithDefault(ctx.Options.APIHost, defaultHost)
+	currentProfile, _ := store.CurrentProfileFor(subjectType)
+	apiHostURL, err := config.ResolveAPIHostWithProfile(ctx.Options.APIHost, currentProfile, store.Settings().DefaultAPIHost)
 	if err != nil {
 		return err
 	}

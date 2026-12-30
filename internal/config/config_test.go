@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -32,6 +33,44 @@ func TestNormalizeBaseURL(t *testing.T) {
 
 			if got.String() != tt.want {
 				t.Fatalf("NormalizeBaseURL() = %q, want %q", got.String(), tt.want)
+			}
+		})
+	}
+
+	for _, invalid := range []string{
+		" ",
+		"https://private:secret@",
+		"https://private:secret@:443",
+		"https://private:secret@api.example.com:port",
+		"https://private:secret@api.example.com/%zz",
+	} {
+		got, err := NormalizeBaseURL(invalid)
+		if err == nil || got != nil || strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("NormalizeBaseURL() = %v, %v, want a redacted error", got, err)
+		}
+	}
+}
+
+func TestAPIHostErrorIdentifiesSource(t *testing.T) {
+	invalid := "https://private:secret@api.example.com:port"
+	profile := &Profile{APIHost: invalid}
+
+	for _, tt := range []struct {
+		flag    string
+		env     string
+		profile *Profile
+		source  string
+	}{
+		{invalid, invalid, profile, "--api-host"},
+		{"", invalid, profile, EnvAPIHost},
+		{"", "", profile, "profile"},
+		{"", "", nil, "settings.default_api_host in config.json"},
+	} {
+		t.Run(tt.source, func(t *testing.T) {
+			t.Setenv(EnvAPIHost, tt.env)
+			_, err := ResolveAPIHostWithProfile(tt.flag, tt.profile, invalid)
+			if err == nil || !strings.Contains(err.Error(), tt.source) || strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "secret") {
+				t.Fatalf("got %v, want only the setting name %q", err, tt.source)
 			}
 		})
 	}

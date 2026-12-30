@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -119,6 +120,21 @@ func consumerApp() *App {
 	app := New()
 	app.SetSubjectType(config.SubjectTypeConsumer)
 	return app
+}
+
+func TestProfileHostMismatchRedactsBothAddresses(t *testing.T) {
+	signedInConsumer(t, "https://old-user:old-secret@old.example.com/v1")
+	_, err := consumerApp().ResolveAuthConfig("", "https://new-user:new-secret@new.example.com:8443/v2", "")
+	if err == nil {
+		t.Fatal("expected a profile host mismatch")
+	}
+
+	message := err.Error()
+	if strings.Contains(message, "-user") || strings.Contains(message, "-secret") ||
+		!strings.Contains(message, "https://old.example.com/v1") ||
+		strings.Count(message, "https://new.example.com:8443/v2") != 2 {
+		t.Fatalf("expected addresses and login guidance without credentials, got %q", message)
+	}
 }
 
 func rejectRefresh(onRefresh func()) *httptest.Server {

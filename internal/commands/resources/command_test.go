@@ -87,8 +87,6 @@ func TestRootHelpSeparatesResourceCommands(t *testing.T) {
 }
 
 func newTestRootCommand(application *app.App) (*cobra.Command, error) {
-	commandutil.RegisterTemplateFuncs()
-	commandutil.ConfigureHelpFeatures(application.StdoutFeatures())
 	ctx := commandutil.NewContext(application, &commandutil.RootOptions{Format: "structured"})
 
 	command := &cobra.Command{

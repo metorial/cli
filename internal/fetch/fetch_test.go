@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -57,6 +58,41 @@ func TestResolveURL(t *testing.T) {
 				t.Fatalf("ResolveURL() = %q, want %q", got.String(), tt.want)
 			}
 		})
+	}
+}
+
+func TestResolveURLRedactsMalformedTargets(t *testing.T) {
+	t.Parallel()
+
+	host := &url.URL{Scheme: "https", Host: "api.example.com"}
+	for _, target := range []string{"https://user:secret@api.example.com:port", "/%zz?token=secret"} {
+		_, err := ResolveURL(host, target)
+		if err == nil || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("ResolveURL() error = %v, want a redacted error", err)
+		}
+	}
+}
+
+func TestFetchRedactsTransportErrors(t *testing.T) {
+	t.Parallel()
+
+	host, err := config.NormalizeBaseURL("unsupported://private:secret@api.example.com/v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := config.Runtime{APIKey: "test", APIHost: host.String(), APIHostURL: host}
+	target := "/files?token=sensitive"
+	_, doErr := Do(runtime, Request{Target: target})
+	_, executeErr := Execute(runtime, Options{Target: target}, nil)
+
+	for _, err := range []error{doErr, executeErr} {
+		var failed *url.Error
+		if !errors.As(err, &failed) || failed.URL != "unsupported://api.example.com/v1" {
+			t.Fatalf("expected a transport error with the base address, got %v", err)
+		}
+		if strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "sensitive") {
+			t.Fatalf("transport error leaked credentials or query values: %v", err)
+		}
 	}
 }
 
