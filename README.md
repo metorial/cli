@@ -3,7 +3,7 @@
 Metorial ships two command line tools:
 
 - **`metorial`** — consumer / agent CLI for connecting your portal's integrations and calling MCP tools
-- **`metorial-admin`** — generated admin CLI for Magnetar API resources, raw requests, and examples
+- **`metorial-admin`** — manage your organization, configure AI Gateway routing, and make API requests
 
 Both are agent-first: they are meant to be used by developers and by agents.
 
@@ -105,18 +105,9 @@ metorial-admin fetch /providers
 metorial-admin example list
 ```
 
-To regenerate the admin catalog and verify the virtual model schema against a running Magnetar API, run
-
-```bash
-make generate
-go test ./internal/commands/virtualmodels
-```
-
-The generator reads `manifest/admin.yaml` and writes `internal/generated/admin/catalog.go`. It also records the API's virtual model fields in `internal/commands/virtualmodels/testdata/definition-fields.txt`. The test checks those fields against the CLI's JSON and YAML names.
-
 ### Sandbox shells and files
 
-`sandbox machines shell` and `sandbox machines files` are hand-written and connect directly to a running sandbox machine.
+Open a shell on a running sandbox machine or transfer files between the machine and your computer.
 
 ```bash
 # Interactive login shell (like ssh); dropped connections resume automatically
@@ -148,61 +139,44 @@ metorial-admin files upload ./build-context --purpose sandbox_image_build_contex
 
 ### Routing rules in Git
 
-Use one folder per AI Gateway instance and one `<slug>.yaml` file per virtual model. Select the instance with `--instance` or `METORIAL_INSTANCE_ID`. Export into an empty folder and commit the snapshot before editing. Export replaces files that differ from the live version.
+Use `metorial-admin virtual-models` to review AI Gateway routing changes in Git before making them live.
+Keep a separate folder for each instance.
+
+In your Git repository, sign in and export the current routes to an empty folder. Replace
+`YOUR_INSTANCE_ID` with your instance ID, or pass `--instance` to each command. Export can
+overwrite local edits, so commit the snapshot before changing any files.
 
 ```bash
+metorial-admin login
+export METORIAL_INSTANCE_ID=YOUR_INSTANCE_ID
 metorial-admin virtual-models export routing/production
+git add routing/production
+git commit -m "Save current production routes"
+LAST_APPLIED=$(git rev-parse HEAD)
 ```
 
-Set `LAST_APPLIED` to the commit last deployed to this instance. Start with the snapshot commit. Both `check` and `apply --dry-run` are read-only.
+Edit a model's `<slug>.yaml` file and commit your changes. Both commands below preview the
+changes without saving them. `--base` lets the CLI spot edits made in the dashboard since
+your last deployment.
 
 ```bash
 metorial-admin virtual-models check routing/production --base "$LAST_APPLIED"
 metorial-admin virtual-models apply routing/production --base "$LAST_APPLIED" --dry-run
-metorial-admin virtual-models apply routing/production --base "$LAST_APPLIED"
 ```
 
-A blank `--base` is an error. If the folder had no model files at that commit, the CLI treats each proposed creation as a conflict. For a first deployment to an empty instance, omit the flag. After reviewing a conflict, use `apply --overwrite <slug>` only for the specific model you intend to replace or recreate. Required comparisons still apply.
+Once you've reviewed the changes, apply them from a clean checkout. Each save goes live
+immediately. Record the new commit as `LAST_APPLIED` only if the whole deployment succeeds.
 
-Each save takes effect immediately. Advance `LAST_APPLIED` only after a successful deployment. Removing a file leaves the model live. The CLI exits with 0 on success, 1 for invalid input or a failed operation, 2 for a missing comparison, and 3 for a conflict with the live model or the Git baseline.
-
-For a new virtual model, apply the route without quality filters first. Add the intended filters to an unpublished dashboard draft before opening **Compare Models**. Approve the comparison, then apply the same settings from Git. [Managing virtual models](docs/virtual-models.md#enabling-quality-filters) covers the steps to check before a paid run.
-
-#### Checking routing files in GitHub Actions
-
-Use a trusted job with full history (`fetch-depth: 0`). Install outside the checkout before signing in, since [npx can use local dependencies](https://docs.npmjs.com/cli/v11/commands/npm-exec/#description). Pin a release that includes `virtual-models` (`CLI_VERSION` without the leading `v`) and its Linux x64 archive digest (`CLI_SHA256`).
-
-Use trusted variables for the API host, instance ID and last deployed commit. Have your `sign-in` step issue a short-lived, masked token with only `instance.ai_gateway:read`. Leave `METORIAL_API_KEY` unset because it takes precedence over `METORIAL_TOKEN`.
-
-```yaml
-- name: Install the pinned admin CLI
-  working-directory: ${{ runner.temp }}
-  env:
-    VERSION: ${{ vars.CLI_VERSION }}
-    SHA256: ${{ vars.CLI_SHA256 }}
-  run: |
-    archive="metorial-admin_${VERSION:?}_linux_amd64.tar.gz"
-    curl -fsSL "https://cli.metorial.com/metorial-cli/v$VERSION/$archive" -o "$archive"
-    printf '%s  %s\n' "${SHA256:?}" "$archive" | sha256sum --check
-    tar -xzf "$archive" metorial-admin
-
-# Insert your trusted sign-in step here, with id: sign-in and output: token.
-- name: Check routing files
-  working-directory: ${{ runner.temp }}
-  env:
-    LAST_APPLIED: ${{ vars.LAST_APPLIED }}
-    METORIAL_TOKEN: ${{ steps.sign-in.outputs.token }}
-    METORIAL_API_HOST: ${{ vars.METORIAL_API_HOST }}
-    METORIAL_INSTANCE_ID: ${{ vars.METORIAL_INSTANCE_ID }}
-  run: |
-    unset METORIAL_API_KEY
-    : "${METORIAL_TOKEN:?}" "${METORIAL_API_HOST:?}" "${METORIAL_INSTANCE_ID:?}"
-    "$RUNNER_TEMP/metorial-admin" virtual-models check "$GITHUB_WORKSPACE/routing/production" --base "$LAST_APPLIED"
+```bash
+metorial-admin virtual-models apply routing/production --base "$LAST_APPLIED" &&
+  LAST_APPLIED=$(git rev-parse HEAD)
 ```
 
-Never use [`pull_request_target`](https://docs.github.com/en/actions/reference/security/secure-use#mitigating-the-risks-of-untrusted-code-checkout) to process pull request files with a token. Keep untrusted workflows and scripts away from credentials.
+For an empty instance, start with the [example YAML](docs/virtual-models.md#cost-and-quality)
+and omit `--base` on the first deployment. Removing a file leaves the model live.
 
-Deploy reviewed commits with a separate account that also has `instance.ai_gateway:write`. Store its client secret only in a [GitHub environment](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) restricted to the default branch with required reviewers. Only the approved deployment job should reference that environment and exchange the secret for a short-lived token for `apply`.
+See [Managing virtual models](docs/virtual-models.md) for quality comparisons, conflicts,
+rollbacks and a GitHub Actions example.
 
 ### Personal integrations
 
@@ -220,7 +194,6 @@ metorial-admin integrations personal tools <server-id>
 Setup opens the browser and returns the IDs for resuming. Finish deploys and
 verifies the connection. The CLI uses its existing sign-in and keeps the
 short-lived consumer credential in memory.
-
 
 ## Skills
 
@@ -240,7 +213,7 @@ metorial skills files put release-notes /references/api.md -f ./api.md
 metorial skills files rm release-notes /references/old.md
 ```
 
-`pull`, `push` and `status` work the same way in both CLIs. For single files, `metorial-admin` has the generated `skills files list/get/put/delete/move/batch` commands instead of `ls/cat/put -f/rm`.
+`pull`, `push` and `status` work the same way in both CLIs. For single files, `metorial-admin` has the `skills files list/get/put/delete/move/batch` commands instead of `ls/cat/put -f/rm`.
 
 `pull` records the version of every file in `.metorial/skill.json`. Before each batch of up to 100 changes, `push` checks that none of the files it touches changed remotely, and every change also carries the recorded version as a precondition, so edits someone made in the dashboard in the meantime are not overwritten. Batches are not atomic: if the server rejects a change, the changes before it stay applied and are recorded locally, so `status` shows what is left. `push` never deletes `/SKILL.md`. Markdown files become collaboratively editable documents; other files are uploaded as-is.
 
@@ -263,4 +236,4 @@ metorial-admin <command> --help
 - [Sessions](https://metorial.com/docs/concepts-sessions)
 - [Projects and organizations](https://metorial.com/docs/concepts-projects-organizations)
 
-For a shorter install-first guide, see `cli.metorial.com/cli.md` in this repository or visit [cli.metorial.com](https://cli.metorial.com).
+For a shorter installation guide, visit [cli.metorial.com](https://cli.metorial.com).

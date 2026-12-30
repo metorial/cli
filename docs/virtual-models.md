@@ -1,16 +1,34 @@
 # Managing virtual models
 
-[Start with an export and a Git baseline](../README.md#routing-rules-in-git). Keep deployments to each instance separate and run one at a time.
+With `metorial-admin virtual-models`, you can review routing changes in Git, check them
+against a live AI Gateway instance and deploy them from your terminal or CI.
+
+- **Already have live models?** [Export them and commit the snapshot](../README.md#routing-rules-in-git)
+  before editing.
+- **Starting with an empty instance?** Save the [example below](#cost-and-quality) as
+  `routing/production/assistant.yaml`, choose models you can access and commit the file.
+  Run `check`, then `apply --dry-run` and `apply` without `--base` the first time.
 
 ## Files and targets
 
-Use a regular file named after the slug, such as `assistant.yaml`, directly in the instance folder. Export stops before writing if a skipped name such as `Assistant.YAML` differs from an output name only in case. Use a rule’s `description` for notes. Export drops YAML comments when rewriting a file.
+Keep one folder per instance. Put each model directly in that folder, using its slug as the
+filename. For example, `slug: assistant` belongs in `assistant.yaml`. Use lowercase `.yaml`
+and avoid names that differ only by case. If `Assistant.YAML` blocks an export, rename it
+or move it outside the folder.
 
-The first matching rule picks the models. The default route handles everything else. Targets must resolve to catalog or custom models. A new virtual model slug can hide a target used by another route. Choose a different slug or switch the affected route to a provider-qualified name in the same deployment.
+The gateway uses the first matching rule, or `definition.default` if no rule matches.
+Choose catalog or custom models as targets. If a new virtual model would take the name
+of a target in another route, choose a different slug or update the target in the same
+deployment to include its provider, such as `openai/gpt-4o-mini`.
+
+Keep credentials out of Git. Use a rule's `description` for notes you want to keep.
+Export preserves identical files but drops YAML comments when it rewrites a file.
 
 ## Cost and quality
 
-Each rule and `definition.default` can set `overrides` and `optimization` alongside `models`. This example picks the cheapest eligible model and limits estimates to $0.015 per attempt and $0.025 for the whole request. Replace the targets with models available in your instance.
+This example picks the cheapest eligible model. It allows an estimated $0.015 per attempt
+and $0.025 for the entire request, including retries. Replace the targets with models
+available in your instance.
 
 ```yaml
 slug: assistant
@@ -29,50 +47,176 @@ definition:
       max_estimated_cost_usd: 0.015
 ```
 
-Set `definition.max_estimated_request_cost_usd` to a finite, nonnegative amount in USD. Zero allows only a zero estimate. The estimate includes any gateway fee, decision model calls, generation attempts, fallbacks and safeguard reviews. The gateway skips attempts that exceed the remaining amount or lack an estimate. Actual charges can differ.
+You can set `overrides` and `optimization` on any rule or on the default route.
 
-To remove a cost limit or quality setting, omit the field. The CLI rejects blank values, `null` and `~` for these settings.
+- **Choose a model.** The default priority is `weighted`. With `lowest_cost` or
+  `highest_quality`, weights break ties.
+- **Limit each attempt.** `max_estimated_cost_usd` caps the estimate for one attempt.
+  Both this limit and `lowest_cost` exclude models without an estimate. Estimates need text
+  pricing and a positive output token limit from the request or `overrides.max_output_tokens`.
+  Requests with images, audio or files have no estimate.
+- **Limit the whole request.** `definition.max_estimated_request_cost_usd` covers the gateway
+  fee, decision calls, generation attempts, fallbacks and safeguard reviews. The gateway skips
+  attempts with no estimate or an estimate above the remaining budget. Actual charges can differ.
+- **Filter by quality.** `min_quality` accepts an integer from 0 to 100. Both this setting
+  and `highest_quality` require a current score from an approved comparison.
 
-- `priority` defaults to `weighted`. The other priorities use weights to break ties.
-- Either `lowest_cost` or `max_estimated_cost_usd` excludes models without an estimate. The estimate needs text pricing and a positive output token limit from the request or `overrides.max_output_tokens`. Requests with images, audio or files lack an estimate. The ceiling is a finite, nonnegative amount in USD per attempt.
-- Either `highest_quality` or `min_quality` excludes models without a current score from an approved comparison. The minimum is an integer from 0 to 100.
+Use finite, nonnegative USD amounts for both cost limits. Zero allows only a zero estimate.
+Remove a setting by deleting the field. Blank values, `null` and `~` are invalid.
 
-If every candidate is excluded, the request fails. An active cost or quality policy disables stickiness and response caching for this virtual model.
+If no model qualifies, the request fails. An active cost or quality policy disables
+stickiness and response caching for this virtual model.
 
 ### Enabling quality filters
 
-A new or recreated virtual model starts without scores. If comparisons are optional, starting a run before adding the quality policy can incur charges without producing scores you can approve.
+New and recreated virtual models have no scores. Start without quality filters so the
+route can serve requests while you compare models.
 
-1. Apply the route from Git without `min_quality` or `priority: highest_quality`. Record this commit as `LAST_APPLIED`.
-2. In the dashboard, add the intended quality settings to an **unpublished draft**. Keep the route condition, models and overrides the same.
-3. Open **Compare Models** for the draft route. Before starting a paid run, check that the form shows the passing requirements and says approval saves the results and a suite key. If either is missing, return to the editor and check the draft.
-4. Run and grade the cases, then select **Approve Comparison**. Leave the draft unpublished.
-5. Add the same quality settings to Git. Run `check` and `apply` against the first deployment’s commit. Refresh the comparison before the scores expire.
+1. Apply the route without `min_quality` or `priority: highest_quality`. Record the deployed
+   commit as `LAST_APPLIED`.
+2. In the dashboard, add your intended quality settings to an **unpublished draft**.
+   Keep the route condition, models and overrides the same.
+3. Open **Compare Models** for the draft route. Before starting a paid run, check that the
+   form shows passing requirements and says approval saves the results and a suite key.
+   Otherwise, check the draft first. You could pay for a run you cannot approve.
+4. Include every target that needs a score, including fallbacks. Run and grade the cases,
+   select **Approve Comparison** and leave the draft unpublished.
+5. Commit the same quality settings in Git. Run `check` and `apply` with the commit from
+   step 1 as `--base`. Refresh the comparison before the scores expire.
 
-If you later change parameter overrides, the baseline still runs with its live settings. Its score cannot qualify that model under different overrides. If it is the only target and needs a score, keep its current overrides or add an eligible alternative to the proposed route before paying for a comparison. Include every target that needs a score in the same comparison, including fallbacks.
+If you change parameter overrides, the comparison still runs the baseline model with its
+live settings. Its score won't qualify it under different overrides. If it's the only
+target, keep its current overrides or add another eligible model before paying for a run.
 
 ## Recover a deployment
 
-The CLI saves updates before creates. If a save fails, earlier saves stay live. Keep the same files and `LAST_APPLIED`, run `check`, fix the problem and retry. Matching models are skipped.
+Run one deployment at a time per instance. Set `LAST_APPLIED` to the last commit you
+successfully deployed to that instance. Keep that commit available in your checkout.
 
-- **Exit 2.** Prepare an unpublished dashboard draft that matches the proposed route, including quality settings. Open **Compare Models**, complete and approve the required comparison, then retry from Git. Reusing a deleted model’s slug can require a comparison with its old targets. If that blocks creation, use a fresh slug or restore the original targets without quality filters first.
-- **Exit 3.** Check the instance, base commit and folder path. Export into a separate folder and review live changes before merging them into Git or using `--overwrite`. A renamed folder can leave the baseline empty. Do a dry run with each reviewed `--overwrite <slug>` before applying.
+| Exit code | What to do                                                                               |
+| --------- | ---------------------------------------------------------------------------------------- |
+| `0`       | The command succeeded. Update `LAST_APPLIED` only after a real deployment.               |
+| `1`       | Fix the reported file or operation error and retry.                                      |
+| `2`       | Complete the required comparison in an unpublished draft, approve it and retry from Git. |
+| `3`       | Review the conflict with the live model or the last deployed commit before applying.     |
+
+If a save fails, earlier saves stay live. The CLI updates existing models before creating
+new ones. Keep the same files and base commit, fix the problem and rerun `check`, then
+`apply`. The CLI skips models that already match.
+
+If a deleted model's slug triggers a comparison, use a fresh slug or restore the original
+targets without quality filters first. Then [compare the proposed changes](#enabling-quality-filters).
+
+### Resolve a conflict
+
+Check the instance, folder and commit. A blank `--base` is invalid. If that folder had no
+model files at the specified commit, the CLI blocks new models too. This can happen after
+renaming a folder.
+
+Export the live model into a separate folder so you can compare it with your edits.
+
+```bash
+metorial-admin virtual-models export routing/review assistant
+git diff --no-index routing/review/assistant.yaml routing/production/assistant.yaml
+```
+
+Merge the changes you want to keep. To confirm that you intend to replace or recreate
+`assistant`, preview the result first.
+
+```bash
+metorial-admin virtual-models apply routing/production --base "$LAST_APPLIED" --overwrite assistant --dry-run
+```
+
+After reviewing **all** proposed changes, repeat the command without `--dry-run`.
+`--overwrite` confirms only the named conflict. The CLI still applies the full folder
+and enforces required comparisons.
 
 ## Roll back
 
-Restore the previous files in a new commit and apply against the last deployed commit. Review any newly created models separately for deletion in the dashboard.
+Restore the previous files in a new commit and apply it against the last deployed commit.
+Removing a file leaves the model live. Delete unwanted models in the dashboard.
 
-If rollback stops at exit 2, the earlier version needs a passing comparison against the live version. Complete that comparison and retry, or have a gateway administrator restore the version in the dashboard. When policy permits **Restore Without Comparison**, the administrator must enter a reason. A pinned test suite or missing required quality scores prevents that override. After a dashboard restore, export and reconcile the live state with Git before advancing the baseline.
+If the rollback exits with code 2, compare the earlier version with the live version
+and approve it, or ask a gateway administrator to restore it in the dashboard.
+**Restore Without Comparison** requires a reason and is unavailable if a test suite is
+pinned or required quality scores are missing. After a dashboard restore, export the
+live files and update Git before recording a new deployment commit.
 
 ## Upgrade a self-hosted instance
 
-Finish upgrading all gateway replicas, then all API replicas, before deploying the new admin CLI. During a rolling upgrade, an older replica can miss a precondition that a newer replica accepted.
+If `check` says your server doesn't support a change, ask your administrator to finish
+upgrading the gateway first and the API second. Then update `metorial-admin` and rerun
+`check`. The CLI checks both the live route and your file, even when removing a setting.
 
-- Changing a name or description requires the server to report `supports_metadata_precondition`.
-- If either the live or proposed definition includes `optimization`, the server must report `supports_optimization`.
-- If either definition includes `max_estimated_request_cost_usd`, the server must report both `supports_optimization` and `supports_request_cost_limit`, even when removing the limit.
-- Rules-only changes can still run on older servers. Without `current_version_id`, the CLI warns and reads the model again just before updating. An edit between that read and the save can still be lost. Without `model_changes`, a required comparison may surface only during `apply`.
+| Change                                                 | What the server needs to support                 |
+| ------------------------------------------------------ | ------------------------------------------------ |
+| Edit a name or description                             | Detect simultaneous edits to those fields.       |
+| Add, change or remove `optimization`                   | Cost and quality optimization.                   |
+| Add, change or remove `max_estimated_request_cost_usd` | Both optimization and whole-request cost limits. |
+
+On older servers, you may still be able to change routing rules. If the CLI warns that
+someone could edit the model during a save, pause dashboard edits until deployment finishes.
+Older servers may also report a missing comparison only when you run `apply`.
 
 ## Move to another instance
 
-An export contains current definitions only. Archive history, comparison evidence, settings and logs separately as needed. Keep credentials outside Git. On the destination, provision connections and custom models, update `decision.connection_id` and model names, and select the new host, instance and token. Run `check` and `apply --dry-run` before applying. Recreate comparisons and verify routing before switching clients.
+An export contains only current virtual model definitions. Save any history, comparison
+results, settings and logs you want to keep separately. Set up connections and custom
+models on the destination, update `definition.decision.connection_id` and target names,
+then select the new API host, instance and credentials. Run `check` and `apply --dry-run`
+before applying. Recreate comparisons and verify routing before switching clients.
+
+## Check routing files in GitHub Actions
+
+Use a trusted Linux x64 job with full Git history (`fetch-depth: 0`). Set these GitHub
+Actions variables for the instance you're checking.
+
+| Variable               | Value                                                            |
+| ---------------------- | ---------------------------------------------------------------- |
+| `CLI_VERSION`          | A release with `virtual-models`, without the leading `v`         |
+| `CLI_SHA256`           | The SHA-256 digest of that release's Linux x64 admin CLI archive |
+| `METORIAL_API_HOST`    | Your Metorial API URL, including `/v1`                           |
+| `METORIAL_INSTANCE_ID` | The instance to check                                            |
+| `LAST_APPLIED`         | The commit last deployed to that instance                        |
+
+Install the pinned CLI outside the checkout before signing in. Use a check account
+with only `instance.ai_gateway:read`.
+
+```yaml
+- name: Install the pinned admin CLI
+  working-directory: ${{ runner.temp }}
+  env:
+    VERSION: ${{ vars.CLI_VERSION }}
+    SHA256: ${{ vars.CLI_SHA256 }}
+  run: |
+    archive="metorial-admin_${VERSION:?}_linux_amd64.tar.gz"
+    curl -fsSL "https://cli.metorial.com/metorial-cli/v$VERSION/$archive" -o "$archive"
+    printf '%s  %s\n' "${SHA256:?}" "$archive" | sha256sum --check
+    tar -xzf "$archive" metorial-admin
+```
+
+After your sign-in step, pass its masked, short-lived `token` output only to the check step.
+This example uses `sign-in` as the step ID. The CLI prefers `METORIAL_API_KEY` over
+`METORIAL_TOKEN`, so clear any API key inherited from the runner.
+
+```yaml
+- name: Check routing files
+  working-directory: ${{ runner.temp }}
+  env:
+    LAST_APPLIED: ${{ vars.LAST_APPLIED }}
+    METORIAL_TOKEN: ${{ steps.sign-in.outputs.token }}
+    METORIAL_API_HOST: ${{ vars.METORIAL_API_HOST }}
+    METORIAL_INSTANCE_ID: ${{ vars.METORIAL_INSTANCE_ID }}
+  run: |
+    unset METORIAL_API_KEY
+    : "${METORIAL_TOKEN:?}" "${METORIAL_API_HOST:?}" "${METORIAL_INSTANCE_ID:?}"
+    "$RUNNER_TEMP/metorial-admin" virtual-models check "$GITHUB_WORKSPACE/routing/production" --base "$LAST_APPLIED"
+```
+
+Keep credentials out of untrusted workflows and scripts. Never process pull request
+files with a token in [`pull_request_target`](https://docs.github.com/en/actions/reference/security/secure-use#mitigating-the-risks-of-untrusted-code-checkout).
+
+For `apply`, use a separate account with both `instance.ai_gateway:read` and
+`instance.ai_gateway:write`. Store its client secret in a [GitHub environment](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+restricted to the default branch with required reviewers. Only the approved deployment
+job should exchange that secret for a short-lived token.
