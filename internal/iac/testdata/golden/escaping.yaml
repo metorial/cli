@@ -1,0 +1,18 @@
+version: 1
+resources:
+  portal:
+    plain:
+      name: 'dollar $${name}, percent %{ if true }x%{ endif }'
+      description: |
+        "quoted" \ and $5 $$ 100% %%{x} $$${y}
+        ${consumer_group.a.name} costs $${price}
+  connector:
+    keys:
+      name: '$${portal.plain.id}'
+      metadata:
+        '$${a} %{b}': '%{c}'
+        nested: { '%{d}': ['$${e}', '<&>'] }
+  consumer_group:
+    a:
+      portal_id: por_1
+      name: ünïcode 🚀

@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=https://example.com/metorial.schema.json
+version: 1
+
+variables:
+  github_client_secret: { secret: true }
+  team: { description: 'Written as ${team} or %{team}', default: Platform }
+
+data:
+  skill:
+    code-review: { slug: code-review }
+  consumer_group:
+    sales:
+      portal_id: ${portal.main.id}
+      name: Sales
+
+resources:
+  provider_auth_credentials:
+    github:
+      client_id: Iv1.0123456789abcdef
+      client_secret: ${var.github_client_secret}
+      client_secret_version: 1
+      scopes: [repo, 'read:org']
+
+  custom_provider:
+    billing:
+      name: Billing
+      function:
+        source_dir: ./billing-mcp
+        env: { API_KEY: 'Bearer ${var.github_client_secret}', LEVEL: debug }
+
+  connector:
+    github:
+      name: GitHub
+      provider_ids: ['${custom_provider.billing.id}']
+      metadata:
+        owner: ${var.team}
+        since: 2026-01-02
+        limits: [1, 2.5, 0x10, true, null]
+      flow:
+        middleware:
+          - rate_limit: { limit: 120 }
+            message: 'Slow down: {{error.message}}.'
+          - set_args: { value: { team: '${var.team}', tags: [a, 1, true] } }
+        overrides:
+          search_issues: { name: search }
+
+  portal:
+    main:
+      name: Acme ${var.team}
+      description: null
+      session_seconds: 3600
+      is_default: true
+      prevent_destroy: true
+
+  consumer_group:
+    engineering:
+      portal_id: ${portal.main.id}
+      name: Engineering
+      depends_on: [connector.github, data.skill.code-review]
+
+  portal_access:
+    audience:
+      portal_id: ${portal.main.id}
+      skill_marketplace_id: ${connector.github.audience_ids.eng.eu-1}
+      skill_plugin_id: ${data.skill.code-review.id}
+      permission: write
+
+imports:
+  consumer_group.engineering: por_1/cog_1

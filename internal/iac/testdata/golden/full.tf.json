@@ -1,0 +1,141 @@
+{
+  "data": {
+    "metorial_consumer_group": {
+      "sales": {
+        "name": "Sales",
+        "portal_id": "${metorial_portal.main.id}"
+      }
+    },
+    "metorial_skill": {
+      "code-review": {
+        "slug": "code-review"
+      }
+    }
+  },
+  "import": [
+    {
+      "id": "por_1/cog_1",
+      "to": "metorial_consumer_group.engineering"
+    }
+  ],
+  "resource": {
+    "metorial_connector": {
+      "github": {
+        "flow": {
+          "middleware": [
+            {
+              "message": "Slow down: {{error.message}}.",
+              "rate_limit": {
+                "limit": 120
+              }
+            },
+            {
+              "set_args": {
+                "value": "${jsonencode({\"tags\":[\"a\",1,true],\"team\":\"${var.team}\"})}"
+              }
+            }
+          ],
+          "overrides": {
+            "search_issues": {
+              "name": "search"
+            }
+          }
+        },
+        "metadata": {
+          "limits": [
+            1,
+            2.5,
+            16,
+            true,
+            null
+          ],
+          "owner": "${var.team}",
+          "since": "2026-01-02"
+        },
+        "name": "GitHub",
+        "provider_ids": [
+          "${metorial_custom_provider.billing.id}"
+        ]
+      }
+    },
+    "metorial_consumer_group": {
+      "engineering": {
+        "depends_on": [
+          "metorial_connector.github",
+          "data.metorial_skill.code-review"
+        ],
+        "name": "Engineering",
+        "portal_id": "${metorial_portal.main.id}"
+      }
+    },
+    "metorial_custom_provider": {
+      "billing": {
+        "function": {
+          "env": {
+            "API_KEY": "Bearer ${var.github_client_secret}",
+            "LEVEL": "debug"
+          },
+          "source_dir": "../billing-mcp"
+        },
+        "name": "Billing"
+      }
+    },
+    "metorial_portal": {
+      "main": {
+        "description": null,
+        "is_default": true,
+        "lifecycle": {
+          "prevent_destroy": true
+        },
+        "name": "Acme ${var.team}",
+        "session_seconds": 3600
+      }
+    },
+    "metorial_portal_access": {
+      "audience": {
+        "permission": "write",
+        "portal_id": "${metorial_portal.main.id}",
+        "skill_marketplace_id": "${metorial_connector.github.audience_ids[\"eng.eu-1\"]}",
+        "skill_plugin_id": "${data.metorial_skill.code-review.id}"
+      }
+    },
+    "metorial_provider_auth_credentials": {
+      "github": {
+        "client_id": "Iv1.0123456789abcdef",
+        "client_secret": "${var.github_client_secret}",
+        "client_secret_version": 1,
+        "scopes": [
+          "repo",
+          "read:org"
+        ]
+      }
+    }
+  },
+  "terraform": {
+    "backend": {
+      "local": {
+        "path": "../metorial.tfstate",
+        "workspace_dir": "../metorial.tfstate.d"
+      }
+    },
+    "required_providers": {
+      "metorial": {
+        "source": "metorial/metorial",
+        "version": "~> 1.0"
+      }
+    },
+    "required_version": ">= 1.11"
+  },
+  "variable": {
+    "github_client_secret": {
+      "ephemeral": true,
+      "sensitive": true,
+      "type": "string"
+    },
+    "team": {
+      "default": "Platform",
+      "description": "Written as ${team} or %{team}",
+      "type": "string"
+    }
+  }
+}

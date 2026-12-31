@@ -1,0 +1,9 @@
+{
+	"$schema": "https://example.com/s.json",
+	"version": 1,
+	"backend": { "s3": { "bucket": "state", "key": "metorial", "use_lockfile": true } },
+	"resources": {
+		"portal": { "main": { "name": "\ud83d\ude80 \/ $${x} %{y}", "session_seconds": 60 } },
+		"custom_provider": { "a": { "name": "a", "remote": { "url": "https://mcp.acme.com" } } }
+	}
+}

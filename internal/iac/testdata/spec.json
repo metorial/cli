@@ -1,0 +1,127 @@
+{
+  "specVersion": 1,
+  "resources": {
+    "portal": {
+      "importId": ["id"],
+      "attributes": {
+        "id": { "type": "string", "mode": "computed" },
+        "name": { "type": "string", "mode": "required" },
+        "description": { "type": "string", "mode": "optional" },
+        "session_seconds": { "type": "integer", "mode": "optional_computed" },
+        "is_default": { "type": "bool", "mode": "optional" },
+        "tool_mode": { "type": "string", "enum": ["tools", "hybrid", "code"], "mode": "optional_computed" },
+        "urls": { "type": "list", "element": { "type": "object", "attributes": { "url": { "type": "string", "mode": "computed" } } }, "mode": "computed" },
+        "filters": { "type": "list", "element": { "type": "object", "attributes": { "url": { "type": "string", "mode": "required" } } }, "mode": "optional" }
+      }
+    },
+    "consumer_group": {
+      "importId": ["portal_id", "id"],
+      "attributes": {
+        "id": { "type": "string", "mode": "computed" },
+        "portal_id": { "type": "string", "mode": "required", "ref": "portal" },
+        "name": { "type": "string", "mode": "required" }
+      }
+    },
+    "connector": {
+      "importId": ["id"],
+      "attributes": {
+        "id": { "type": "string", "mode": "computed" },
+        "name": { "type": "string", "mode": "required" },
+        "provider_ids": { "type": "list", "element": { "type": "string" }, "mode": "optional" },
+        "audience_ids": { "type": "map", "mode": "computed" },
+        "metadata": { "type": "dynamic", "mode": "optional" },
+        "flow": {
+          "type": "object",
+          "mode": "optional",
+          "attributes": {
+            "middleware": {
+              "type": "list",
+              "mode": "optional",
+              "element": {
+                "type": "object",
+                "tagged": ["rate_limit", "redact_secrets", "set_args"],
+                "attributes": {
+                  "rate_limit": { "type": "object", "mode": "optional", "attributes": { "limit": { "type": "integer", "mode": "required" } } },
+                  "redact_secrets": { "type": "object", "mode": "optional", "attributes": { "pii": { "type": "bool", "mode": "optional" } } },
+                  "set_args": { "type": "object", "mode": "optional", "attributes": { "value": { "type": "string", "codec": "json", "mode": "required" } } },
+                  "message": { "type": "string", "mode": "optional" }
+                }
+              }
+            },
+            "overrides": {
+              "type": "map",
+              "mode": "optional",
+              "element": { "type": "object", "attributes": { "name": { "type": "string", "mode": "required" } } }
+            }
+          }
+        }
+      }
+    },
+    "custom_provider": {
+      "importId": ["id"],
+      "exactlyOneOf": [
+        { "groups": [["remote"], ["function"]] },
+        { "groups": [["function.source_dir"], ["function.repository"]] }
+      ],
+      "attributes": {
+        "id": { "type": "string", "mode": "computed" },
+        "name": { "type": "string", "mode": "required" },
+        "remote": { "type": "object", "mode": "optional", "attributes": { "url": { "type": "string", "mode": "required" } } },
+        "function": {
+          "type": "object",
+          "mode": "optional",
+          "attributes": {
+            "source_dir": { "type": "string", "mode": "optional", "codec": "source_dir" },
+            "repository": { "type": "string", "mode": "optional" },
+            "env": { "type": "map", "mode": "optional", "writeOnly": { "version": "function.env_version" } },
+            "env_version": { "type": "integer", "mode": "optional" }
+          }
+        }
+      }
+    },
+    "provider_auth_credentials": {
+      "importId": ["id"],
+      "attributes": {
+        "id": { "type": "string", "mode": "computed" },
+        "client_id": { "type": "string", "mode": "required" },
+        "client_secret": { "type": "string", "mode": "optional", "writeOnly": { "version": "client_secret_version" } },
+        "client_secret_version": { "type": "integer", "mode": "optional" },
+        "scopes": { "type": "set", "element": { "type": "string" }, "mode": "optional" }
+      }
+    },
+    "portal_access": {
+      "importId": ["portal_id", "id"],
+      "exactlyOneOf": [{ "groups": [["connector_id"], ["skill_group_id"], ["skill_marketplace_id"], ["skill_marketplace_id", "skill_plugin_id"]] }],
+      "onlyWith": [{ "attribute": "permission", "with": ["skill_group_id", "skill_marketplace_id"] }],
+      "attributes": {
+        "id": { "type": "string", "mode": "computed" },
+        "portal_id": { "type": "string", "mode": "required", "ref": "portal" },
+        "connector_id": { "type": "string", "mode": "optional", "ref": "connector" },
+        "skill_group_id": { "type": "string", "mode": "optional" },
+        "skill_marketplace_id": { "type": "string", "mode": "optional" },
+        "skill_plugin_id": { "type": "string", "mode": "optional" },
+        "permission": { "type": "string", "enum": ["read", "write"], "mode": "optional_computed" }
+      }
+    }
+  },
+  "dataSources": {
+    "skill": {
+      "by": ["id", "slug"],
+      "parents": [],
+      "attributes": {
+        "id": { "type": "string", "mode": "optional_computed" },
+        "slug": { "type": "string", "mode": "optional_computed" },
+        "name": { "type": "string", "mode": "computed" }
+      }
+    },
+    "consumer_group": {
+      "by": ["id", "name"],
+      "parents": ["portal_id"],
+      "attributes": {
+        "id": { "type": "string", "mode": "optional_computed" },
+        "portal_id": { "type": "string", "mode": "required", "ref": "portal" },
+        "name": { "type": "string", "mode": "optional_computed" }
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "terraform": {
+    "backend": {
+      "local": {
+        "path": "../state/metorial.tfstate"
+      }
+    },
+    "required_providers": {
+      "metorial": {
+        "source": "metorial/metorial",
+        "version": "~> 1.0"
+      }
+    },
+    "required_version": ">= 1.11"
+  }
+}
