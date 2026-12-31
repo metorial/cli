@@ -21429,6 +21429,198 @@
       },
       "parts": []
     },
+    "skill": {
+      "description": "A skill is a reusable composition of provider and integration capabilities.",
+      "notes": "With `source_dir`, the folder decides about all files of the skill. If somebody edits one in the dashboard, the next plan names it, and applying that plan replaces it. A file that was edited after the plan is never replaced: the apply stops instead.\n\nWithout `source_dir`, the files are edited in the dashboard and Terraform never touches them.",
+      "area": "Skills",
+      "importId": [
+        "id"
+      ],
+      "attributes": {
+        "id": {
+          "type": "string",
+          "description": "Unique ID.",
+          "mode": "computed",
+          "read": "id",
+          "stable": true
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name.",
+          "mode": "required",
+          "read": "name"
+        },
+        "description": {
+          "type": "string",
+          "description": "Free-text description.",
+          "mode": "optional",
+          "read": "description"
+        },
+        "metadata": {
+          "type": "map",
+          "description": "Custom data to identify or organize the skill.",
+          "mode": "optional",
+          "read": "metadata"
+        },
+        "client_name": {
+          "type": "string",
+          "description": "Client-facing skill name. Defaults to `name`. Lowercase letters, numbers, and hyphens.",
+          "mode": "optional_computed",
+          "read": "client_name"
+        },
+        "client_description": {
+          "type": "string",
+          "description": "Client-facing description.",
+          "mode": "optional",
+          "read": "client_description"
+        },
+        "license": {
+          "type": "string",
+          "description": "License terms for the skill.",
+          "mode": "optional",
+          "read": "license"
+        },
+        "compatibility": {
+          "type": "string",
+          "description": "Compatibility notes for the skill.",
+          "mode": "optional",
+          "read": "compatibility"
+        },
+        "client_metadata": {
+          "type": "dynamic",
+          "description": "Custom data for the client-facing skill.",
+          "mode": "optional",
+          "read": "client_metadata",
+          "codec": "dynamic"
+        },
+        "source_dir": {
+          "type": "string",
+          "description": "Folder with the files of the skill. It needs a `SKILL.md`. Left out are `.git`, `node_modules`, `.DS_Store`, `.env` files and what the Metorial CLI keeps there.",
+          "mode": "optional",
+          "read": false,
+          "codec": "source_dir"
+        },
+        "source_hash": {
+          "type": "string",
+          "description": "Hash of the files, so that a changed file shows up in the plan.",
+          "mode": "computed",
+          "read": false,
+          "codec": "source_hash"
+        },
+        "slug": {
+          "type": "string",
+          "description": "URL-safe name, unique within the instance.",
+          "mode": "computed",
+          "read": "slug",
+          "stable": true
+        }
+      },
+      "gone": {
+        "path": "status",
+        "values": [
+          "archived",
+          "deleted"
+        ]
+      },
+      "operations": {
+        "create": {
+          "method": "POST",
+          "path": "/skills",
+          "body": {
+            "name": {
+              "attr": "name"
+            },
+            "description": {
+              "attr": "description"
+            },
+            "metadata": {
+              "attr": "metadata"
+            },
+            "client_name": {
+              "attr": "client_name"
+            },
+            "client_description": {
+              "attr": "client_description"
+            },
+            "license": {
+              "attr": "license"
+            },
+            "compatibility": {
+              "attr": "compatibility"
+            },
+            "client_metadata": {
+              "attr": "client_metadata"
+            }
+          },
+          "send": "all"
+        },
+        "afterCreate": [],
+        "read": {
+          "method": "GET",
+          "path": "/skills/{id}"
+        },
+        "update": [
+          {
+            "method": "PATCH",
+            "path": "/skills/{id}",
+            "body": {
+              "name": {
+                "attr": "name"
+              },
+              "description": {
+                "attr": "description"
+              },
+              "metadata": {
+                "attr": "metadata"
+              },
+              "client_name": {
+                "attr": "client_name"
+              },
+              "client_description": {
+                "attr": "client_description"
+              },
+              "license": {
+                "attr": "license"
+              },
+              "compatibility": {
+                "attr": "compatibility"
+              },
+              "client_metadata": {
+                "attr": "client_metadata"
+              }
+            },
+            "when": [
+              "name",
+              "description",
+              "metadata",
+              "client_name",
+              "client_description",
+              "license",
+              "compatibility",
+              "client_metadata"
+            ],
+            "send": "changed"
+          }
+        ],
+        "delete": {
+          "method": "DELETE",
+          "path": "/skills/{id}"
+        }
+      },
+      "parts": [],
+      "files": {
+        "attribute": "source_dir",
+        "list": {
+          "method": "GET",
+          "path": "/skills/{id}/files"
+        },
+        "change": {
+          "method": "POST",
+          "path": "/skills/{id}/files/batch"
+        },
+        "required": "SKILL.md"
+      }
+    },
     "skill_configuration": {
       "description": "A skill configuration is a profile controlling how skills execute.",
       "area": "Skills",
@@ -22719,12 +22911,6 @@
           "read": "id",
           "stable": true
         },
-        "slug": {
-          "type": "string",
-          "description": "URL-safe name, unique within the instance.",
-          "mode": "optional_computed",
-          "read": "slug"
-        },
         "name": {
           "type": "string",
           "description": "Display name.",
@@ -22737,15 +22923,15 @@
           "mode": "computed",
           "read": "description"
         },
-        "image_url": {
-          "type": "string",
-          "description": "Public URL of the skill image.",
+        "metadata": {
+          "type": "map",
+          "description": "Custom data to identify or organize the skill.",
           "mode": "computed",
-          "read": "image_url"
+          "read": "metadata"
         },
         "client_name": {
           "type": "string",
-          "description": "Client-facing skill name.",
+          "description": "Client-facing skill name. Defaults to `name`. Lowercase letters, numbers, and hyphens.",
           "mode": "computed",
           "read": "client_name"
         },
@@ -22767,11 +22953,19 @@
           "mode": "computed",
           "read": "compatibility"
         },
-        "store_id": {
-          "type": "string",
-          "description": "Store holding the skill, by ID.",
+        "client_metadata": {
+          "type": "dynamic",
+          "description": "Custom data for the client-facing skill.",
           "mode": "computed",
-          "read": "store_id"
+          "read": "client_metadata",
+          "codec": "dynamic"
+        },
+        "slug": {
+          "type": "string",
+          "description": "URL-safe name, unique within the instance.",
+          "mode": "optional_computed",
+          "read": "slug",
+          "stable": true
         }
       }
     },
