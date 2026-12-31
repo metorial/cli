@@ -178,6 +178,51 @@ and omit `--base` on the first deployment. Removing a file leaves the model live
 See [Managing virtual models](docs/virtual-models.md) for quality comparisons, conflicts,
 rollbacks and a GitHub Actions example.
 
+### Infrastructure as code
+
+Describe your setup in `metorial.yaml` and let OpenTofu or Terraform (1.11 or newer) make it real:
+
+```yaml
+version: 1
+
+variables:
+  github_client_secret: { secret: true } # read from METORIAL_VAR_github_client_secret
+
+resources:
+  portal:
+    main: { name: Acme }
+
+  consumer_group:
+    engineering:
+      portal_id: ${portal.main.id}
+      name: Engineering
+
+  provider_auth_credentials:
+    github:
+      provider_id: github
+      auth_method: oauth
+      client_id: Iv1.0123456789abcdef
+      client_secret: ${var.github_client_secret}
+      client_secret_version: 1 # raise it to send a new secret
+      scopes: [repo, 'read:org']
+```
+
+```bash
+metorial-admin iac plan
+metorial-admin iac apply
+metorial-admin iac destroy
+metorial-admin iac synth --out main.tf.json # only translate, for your own pipeline
+```
+
+- `metorial.yml`, `metorial.json` and `metorial.config.ts` (with `@metorial/iac`) work too. `--file` names another config.
+- Options for OpenTofu or Terraform go behind `--`, like `iac apply -- -auto-approve`. Paths in them count from
+  `.metorial`, where it runs.
+- `tofu` is used if it is installed, otherwise `terraform`. `METORIAL_IAC_BIN` names another one.
+- The state is in `metorial.tfstate` next to the config. Don't commit it. `backend` keeps it somewhere else, such as
+  `backend: { s3: { bucket: my-state, key: metorial.tfstate, region: us-east-1 } }`.
+- Commit `.metorial/.terraform.lock.hcl`, so everybody uses the same provider version.
+- To take over something that exists already, add its ID: `imports: { consumer_group.engineering: por_…/cog_… }`.
+
 ### Personal integrations
 
 A signed-in member of a claimed organization can connect an existing integration

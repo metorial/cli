@@ -9,6 +9,7 @@ import (
 	examplecmd "github.com/metorial/cli/internal/commands/example"
 	fetchcmd "github.com/metorial/cli/internal/commands/fetch"
 	filescmd "github.com/metorial/cli/internal/commands/files"
+	iaccmd "github.com/metorial/cli/internal/commands/iac"
 	instancecmd "github.com/metorial/cli/internal/commands/instance"
 	onboardingcmd "github.com/metorial/cli/internal/commands/onboarding"
 	resourcescmd "github.com/metorial/cli/internal/commands/resources"
@@ -70,6 +71,7 @@ func newAdminRoot(application *app.App) (*cobra.Command, error) {
 			return nil, err
 		}
 		command.AddCommand(virtualmodelscmd.NewCommand(ctx))
+		command.AddCommand(iaccmd.NewCommand(ctx))
 	}
 
 	return command, nil
