@@ -129,7 +129,10 @@ func parseJSON(name string, data []byte) (*Document, error) {
 			offset, err = int64(len(data)), errors.New("the JSON ends too early")
 		}
 		reader.moveTo(int(offset))
-		return nil, Problems{{File: name, Line: reader.line, Column: reader.column, Message: err.Error() + "."}}
+
+		// What Go says it was looking for depends on the Go version.
+		message, _, _ := strings.Cut(err.Error(), " looking for beginning of ")
+		return nil, Problems{{File: name, Line: reader.line, Column: reader.column, Message: message + "."}}
 	}
 	return &Document{name: name, root: root, positions: true}, nil
 }

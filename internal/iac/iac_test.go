@@ -144,7 +144,7 @@ func TestProblems(t *testing.T) {
 		"reference in backend":         {config: "version: 1\nbackend: { s3: { bucket: '${var.a}' } }", want: []string{"metorial.yaml:2:26: backend.s3.bucket: a backend can't use references. Leave secrets out and set them in the environment, such as AWS_PROFILE for s3."}},
 
 		"JSON position": {file: "metorial.json", config: "{\n\t\"version\": 1,\n\t\"resources\": { \"portal\": { \"é\": { \"name\": \"a\", \"nam\": 1 } } }\n}", want: []string{"metorial.json:3:49: portal.é: unknown attribute nam. Did you mean name?"}},
-		"JSON syntax":   {file: "metorial.json", config: "{\n  \"version\": 1,\n  oops\n}", want: []string{"metorial.json:3:3: invalid character 'o' looking for beginning of value."}},
+		"JSON syntax":   {file: "metorial.json", config: "{\n  \"version\": 1,\n  oops\n}", want: []string{"metorial.json:3:3: invalid character 'o'."}},
 		"short JSON":    {file: "metorial.json", config: "{ \"version\": 1", want: []string{"metorial.json:1:15: the JSON ends too early."}},
 		"JSON tail":     {file: "metorial.json", config: "{ \"version\": 1 } {}", want: []string{"metorial.json:1:18: there is something after the end of the config."}},
 	} {
