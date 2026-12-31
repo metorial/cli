@@ -25,13 +25,13 @@ func NewCommand(ctx commandutil.Context) *cobra.Command {
 		Short: "Manage Metorial with a config file",
 		Long: strings.TrimSpace(`
 Describe your Metorial setup in metorial.yaml, metorial.yml, metorial.json or
-metorial.config.ts, and let OpenTofu or Terraform (1.11 or newer) make it real.
+metorial.config.ts, and make it real.
 
 A small metorial.yaml:
 ` + configExample + `
-The CLI uses tofu if it is installed, otherwise terraform. METORIAL_IAC_BIN
-names another one. It runs in .metorial next to the config, so paths in options
-behind -- count from there.
+This runs OpenTofu or Terraform, 1.11 or newer. If neither is installed, the CLI
+downloads OpenTofu to ~/.metorial. METORIAL_IAC_BIN names another one. It runs in
+.metorial next to the config, so paths in options behind -- count from there.
 
 Variables of the config are read from METORIAL_VAR_<name>.
 

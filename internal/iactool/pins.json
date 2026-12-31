@@ -1,0 +1,22 @@
+{
+  "opentofu": {
+    "version": "1.13.14",
+    "files": {
+      "darwin_amd64": "4946a30438c9c2eddbf5beb29ed7285c57db7082ac496c1afc6d8096b82bde9d",
+      "darwin_arm64": "26756ddc4f18946ec25ded7173d7c56eb338312dee5797f3f23390d559178cd3",
+      "freebsd_386": "6fa5945f4d7ea0c926388541ea11a077aae55454866c244212ad0bb57a321932",
+      "freebsd_amd64": "6088d6d429c8620c6a06ab4ceba00eb94c2967120412cfd59c13ade63176ba8d",
+      "freebsd_arm": "0712e70914564cf74729ec065e959cdd5e3ece95dc5a38fc7f178722c16ab843",
+      "linux_386": "7b153b875e1aad30ebe1120b21f5f38ab1df05b79cb904fdb4c7f40a83ad8e99",
+      "linux_amd64": "0d0db2d476be176904cb4f3052560ee9ca2c85cf6c8d707186988ffd4ef18bea",
+      "linux_arm": "263ceababa970d7759e21a48800cb5a077186454cebef224bd31ae650764ab36",
+      "linux_arm64": "fe9bfdd04b2dc8cd54ed840f19a8fb0fdd174f7a16f174a281c03f1bfaeb23f7",
+      "openbsd_amd64": "4bd62506f3fc04cc3a574fce094eca6d29d96f283f7627b99ae2887c3885ed80",
+      "solaris_amd64": "72443802ca9eb297e7e0040fe6f1b42e8b6b588dba5d7f5462182425210ddded",
+      "windows_386": "6df756cb5e89ff19500434523c453765e24539352eed63c74548a7f4812a58eb",
+      "windows_amd64": "d803a2a1c26d5ee24d492efc1d14742ea62a77af2f008db0704caccbfcbaf6aa",
+      "windows_arm64": "b91141a95c86adcea4994deffadf4afbb8f15f57fc3f07f669c08f3cdf874b93"
+    }
+  },
+  "provider": null
+}

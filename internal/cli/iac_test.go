@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -11,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/metorial/cli/internal/app"
+	"github.com/metorial/cli/internal/iactool"
 	"github.com/metorial/cli/internal/terminal"
 )
 
@@ -32,6 +35,7 @@ resources:
 
 // The fake writes down how it was called and creates what the real one would.
 const fakeTerraform = `#!/bin/sh
+if [ "$1" = version ]; then exit 0; fi
 echo "$(basename "$0") $*" >> "$FAKE_LOG"
 echo "key=$METORIAL_API_KEY host=$METORIAL_API_HOST instance=$METORIAL_INSTANCE_ID token=$TF_VAR_token name=$TF_VAR_name config=$TF_CLI_CONFIG_FILE" >> "$FAKE_LOG.env"
 case "$1" in
@@ -74,6 +78,11 @@ func newIacProject(t *testing.T, binaries ...string) *iacProject {
 	}
 	t.Setenv("METORIAL_SKIP_UPDATE_CHECK", "1")
 	t.Setenv("HOME", t.TempDir())
+	// A file where the provider's folder would be, so that no test downloads it.
+	tools := filepath.Join(os.Getenv("HOME"), ".metorial", "cli", "tools")
+	if err := errors.Join(os.MkdirAll(tools, 0o755), os.WriteFile(filepath.Join(tools, "provider"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("METORIAL_API_KEY", "metorial_sk_test")
 	t.Setenv("METORIAL_VAR_token", "s3cret-value")
 	t.Setenv("FAKE_LOG", p.log)
@@ -209,12 +218,35 @@ func TestIacVariables(t *testing.T) {
 
 func TestIacBinary(t *testing.T) {
 	p := newIacProject(t)
+	tools := filepath.Join(os.Getenv("HOME"), ".metorial", "cli", "tools")
+	openTofu := filepath.Join(tools, "opentofu")
+	if err := os.WriteFile(openTofu, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	_, stderr := p.run(1, "plan")
-	wantText(t, stderr, "OpenTofu or Terraform", "brew install opentofu", "METORIAL_IAC_BIN")
+	wantText(t, stderr, "can't create "+openTofu, "Install OpenTofu", "METORIAL_IAC_BIN")
 
 	p.install("terraform", fakeTerraform)
 	p.run(0, "plan")
 	wantText(t, p.calls(), "terraform init", "terraform plan")
+
+	installer, err := iactool.New(io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	downloaded := filepath.Join(openTofu, installer.Pins.OpenTofu.Version, "tofu")
+	if err := errors.Join(
+		os.Remove(openTofu),
+		os.MkdirAll(filepath.Dir(downloaded), 0o755),
+		os.WriteFile(downloaded, []byte(fakeTerraform), 0o755),
+	); err != nil {
+		t.Fatal(err)
+	}
+	p.run(0, "plan")
+	wantText(t, p.calls(), "tofu init", "tofu plan")
+	if err := os.RemoveAll(openTofu); err != nil {
+		t.Fatal(err)
+	}
 
 	p.install("tofu", fakeTerraform)
 	p.run(0, "plan")

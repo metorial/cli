@@ -180,7 +180,7 @@ rollbacks and a GitHub Actions example.
 
 ### Infrastructure as code
 
-Describe your setup in `metorial.yaml` and let OpenTofu or Terraform (1.11 or newer) make it real:
+Describe your setup in `metorial.yaml` and make it real. You don't have to install anything else:
 
 ```yaml
 version: 1
@@ -217,7 +217,8 @@ metorial-admin iac synth --out main.tf.json # only translate, for your own pipel
 - `metorial.yml`, `metorial.json` and `metorial.config.ts` (with `@metorial/iac`) work too. `--file` names another config.
 - Options for OpenTofu or Terraform go behind `--`, like `iac apply -- -auto-approve`. Paths in them count from
   `.metorial`, where it runs.
-- `tofu` is used if it is installed, otherwise `terraform`. `METORIAL_IAC_BIN` names another one.
+- It runs on OpenTofu or Terraform, 1.11 or newer: `tofu` if it is installed, otherwise `terraform`. Without either,
+  the CLI downloads OpenTofu to `~/.metorial` and keeps using it. `METORIAL_IAC_BIN` names another one.
 - The state is in `metorial.tfstate` next to the config. Don't commit it. `backend` keeps it somewhere else, such as
   `backend: { s3: { bucket: my-state, key: metorial.tfstate, region: us-east-1 } }`.
 - Commit `.metorial/.terraform.lock.hcl`, so everybody uses the same provider version.

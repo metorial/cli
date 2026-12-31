@@ -20,6 +20,7 @@ import (
 	"github.com/metorial/cli/internal/commandutil"
 	"github.com/metorial/cli/internal/config"
 	"github.com/metorial/cli/internal/iac"
+	"github.com/metorial/cli/internal/iactool"
 	"github.com/metorial/cli/internal/terminal"
 	"github.com/spf13/cobra"
 )
@@ -31,6 +32,8 @@ const (
 	initMarkerName    = "metorial-init.json"
 	minTokenLifetime  = 15 * time.Minute
 	overridesInEffect = "Provider development overrides are in effect"
+	installHint       = `Install OpenTofu 1.11 or newer yourself, see https://opentofu.org/docs/intro/install/
+If it isn't in your PATH, set ` + envBinary + ` to where it is.`
 )
 
 // Lock files belong into Git, so they aren't listed.
@@ -44,6 +47,7 @@ type runner struct {
 	project *project
 	result  *iac.Result
 	binary  string
+	tools   *iactool.Installer
 	env     []string
 	noColor bool
 	stdin   io.Reader
@@ -65,11 +69,15 @@ func (p *project) run(ctx context.Context, commandContext commandutil.Context, c
 	if err != nil {
 		return err
 	}
-	binary, err := findBinary()
+	credentials, err := credentialEnv(commandContext)
 	if err != nil {
 		return err
 	}
-	credentials, err := credentialEnv(commandContext)
+	tools, err := iactool.New(stderr)
+	if err != nil {
+		return err
+	}
+	binary, err := findBinary(ctx, tools)
 	if err != nil {
 		return err
 	}
@@ -81,6 +89,7 @@ func (p *project) run(ctx context.Context, commandContext commandutil.Context, c
 		project: p,
 		result:  result,
 		binary:  binary,
+		tools:   tools,
 		env:     slices.Concat(os.Environ(), configFileEnv(), variables, credentials),
 		noColor: !commandContext.App.StdoutFeatures().HasColor,
 		stdin:   commandContext.App.Stdin,
@@ -126,7 +135,7 @@ func (p *project) write(result *iac.Result) error {
 	return nil
 }
 
-func findBinary() (string, error) {
+func findBinary(ctx context.Context, tools *iactool.Installer) (string, error) {
 	if name := strings.TrimSpace(os.Getenv(envBinary)); name != "" {
 		path, err := exec.LookPath(name)
 		if err != nil {
@@ -134,17 +143,26 @@ func findBinary() (string, error) {
 		}
 		return filepath.Abs(path)
 	}
-	for _, name := range []string{"tofu", "terraform"} {
-		if path, err := exec.LookPath(name); err == nil {
+	if path, err := exec.LookPath("tofu"); err == nil {
+		return filepath.Abs(path)
+	}
+	// Once it was downloaded it stays in use, even if somebody installs terraform later. Terraform may
+	// not be able to read a state that OpenTofu wrote.
+	if !tools.HasOpenTofu() {
+		if path, err := exec.LookPath("terraform"); err == nil {
 			return filepath.Abs(path)
 		}
 	}
-	return "", fmt.Errorf(`metorial: this needs OpenTofu or Terraform, 1.11 or newer.
-Install OpenTofu with "brew install opentofu", or see https://opentofu.org/docs/intro/install/
-If it is installed somewhere else, set %s to its path.`, envBinary)
+	if !tools.CanInstallOpenTofu() {
+		return "", fmt.Errorf("metorial: OpenTofu can't be downloaded for this system. %s", installHint)
+	}
+	path, err := tools.OpenTofu(ctx)
+	if err != nil {
+		return "", fmt.Errorf("%w\n%s", err, installHint)
+	}
+	return path, nil
 }
 
-// variableEnv passes the values of variables on in the environment, so they never get into a file.
 func variableEnv(variables []iac.Variable, extra []string) ([]string, error) {
 	fromOptions := slices.ContainsFunc(extra, func(arg string) bool {
 		return strings.HasPrefix(arg, "-var") || strings.HasPrefix(arg, "--var")
@@ -216,6 +234,7 @@ type initMarker struct {
 	Terraform string `json:"terraform"`
 	Backend   string `json:"backend"`
 	Lock      string `json:"lock"`
+	Provider  string `json:"provider,omitempty"`
 }
 
 func (r *runner) marker() initMarker {
@@ -225,6 +244,7 @@ func (r *runner) marker() initMarker {
 		Terraform: string(r.result.Terraform),
 		Backend:   string(r.result.Backend),
 		Lock:      string(lock),
+		Provider:  r.tools.ProviderVersion(),
 	}
 }
 
@@ -251,10 +271,11 @@ func (r *runner) init(ctx context.Context) error {
 		return nil
 	}
 
+	fromFolder := r.prepareProvider(ctx)
 	if last != nil && last.Backend != string(r.result.Backend) {
 		// Terraform asks before it copies the state, so this one talks to the user.
 		_, _ = fmt.Fprintln(r.stderr, "The backend has changed.")
-		args := []string{"init", "-migrate-state"}
+		args := append([]string{"init", "-migrate-state"}, fromFolder...)
 		if r.noColor {
 			args = append(args, "-no-color")
 		}
@@ -269,7 +290,7 @@ func (r *runner) init(ctx context.Context) error {
 		_, _ = fmt.Fprintf(r.stderr, "Preparing %s...\n", filepath.Base(r.binary))
 
 		var output bytes.Buffer
-		command := r.command(ctx, []string{"init", "-input=false", "-no-color"})
+		command := r.command(ctx, append([]string{"init", "-input=false", "-no-color"}, fromFolder...))
 		command.Stdout, command.Stderr = &output, &output
 		err := r.wait(command)
 		// The provider under development may not be in the registry. By then the backend is ready, and
@@ -292,6 +313,28 @@ func (r *runner) init(ctx context.Context) error {
 		return fmt.Errorf("metorial: can't write %s: %w", r.markerPath(), err)
 	}
 	return nil
+}
+
+// prepareProvider returns the options for an init with the provider this CLI comes with. Without one,
+// or if it can't be downloaded, init looks in the registry, or where the user's own settings say.
+func (r *runner) prepareProvider(ctx context.Context) []string {
+	if !r.tools.HasProvider() {
+		return nil
+	}
+	version, err := r.command(ctx, []string{"version"}).Output()
+	if err != nil {
+		return nil
+	}
+	isOpenTofu := bytes.HasPrefix(version, []byte("OpenTofu"))
+	folder, err := r.tools.Provider(ctx, isOpenTofu)
+	if err == nil {
+		err = r.tools.LockProvider(filepath.Join(r.project.workFolder, ".terraform.lock.hcl"), isOpenTofu)
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(r.stderr, "%v\nTrying the registry instead.\n", err)
+		return nil
+	}
+	return []string{"-plugin-dir=" + folder}
 }
 
 func (r *runner) command(ctx context.Context, args []string) *exec.Cmd {
