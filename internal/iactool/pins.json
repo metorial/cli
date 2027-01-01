@@ -19,21 +19,21 @@
     }
   },
   "provider": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "files": {
-      "darwin_amd64": "263bc5eb5d9a79b1aa863bc9ba1dd470dc90c4284c144a0394951dba509bc29f",
-      "darwin_arm64": "1a99849cdee143bd68d522c689d0a69b7b7f4c3a16566144a121cd39254f37f6",
-      "freebsd_386": "814778497eed6aa6c4ec785343b501b6311b83848c8019b8625fab8663f9a282",
-      "freebsd_amd64": "0ccf88214e99725863d524141c405ae0b2656eec512e55883e47d2d209906f1e",
-      "freebsd_arm": "8c38f46fc866465cc3dc83f32cf2db164f57bd55ba07d6bd44097e39c9e95000",
-      "freebsd_arm64": "7fab53081cd4c7a889f5b9dfbcc6fe3909dd193e3bdaf9b1c7cd98247df71e88",
-      "linux_386": "8ebe0b3f65e02d2a307417026de77cfc73c2571dda40c0bb824a63746529f492",
-      "linux_amd64": "5b0f7e51233df7f1b609712cc7e64277fe5b94b550746bc69b20a35d39ddc040",
-      "linux_arm": "5f646ff0587613eaef6d9bc655195e5de960a51b1ecac44ad4498d911a1432d9",
-      "linux_arm64": "71161c8aeb2185f8dcbd1a242c7a9df81b316e6e803dd2898e70a31929ff5938",
-      "windows_386": "bc7c2e7e15f0d4f8adafd5ae1448f48015717abc515b7a0c81e26db089046c0f",
-      "windows_amd64": "e4740e1d9f28bea99710fc5e961cffa6a98ff984313a0beff5452f68c09d4835",
-      "windows_arm64": "5fb209e98ef1e6ab132aff42ba3bcb6ccb7b97d4fa30a3bcfe6e4f0131183562"
+      "darwin_amd64": "76f602279a42d477dba4f78fa476b248269f1dcffa1110460799bf07a2711d60",
+      "darwin_arm64": "02d6b50608767417f455ae301c2d1153435ffa600eacb0c157cee2cafaf23872",
+      "freebsd_386": "7fa412228a3aa4c8573b923c487bdbae9999b9a9ad634d862b2a14dd63752d3b",
+      "freebsd_amd64": "a603cfba51895dbcfb5bfc8676c8d838e494a6d12393d27ef0578c3d3eddbe1a",
+      "freebsd_arm": "3545a97585e9fe13afcdf5c367d3a416127f3bb1883fff4ae63c8564730f7598",
+      "freebsd_arm64": "83818b541de00c5c241ea8e11841ed2c3be769db57b3c47e97b5f4dbe1fe79ff",
+      "linux_386": "64dd91ac8a100ef17c12dac9c9379acbfdea4cdf355cf06e6c519e90ec2c0905",
+      "linux_amd64": "7e2269d83621b7e2cf20b1996f46d5d2ad845b8671cf5f1a05b83f02f84bfd8f",
+      "linux_arm": "40f2ef9643e36633e101072755017db9868224f02792f17d12153127db5f90b5",
+      "linux_arm64": "734a8ff2269bd092b15b2ff10eaef5697c249b7a5ac38f9ca48b9c393506f6d4",
+      "windows_386": "385deb182e11f86b1479281ba96f45a5d56c9472855bb1bb5da1beac53e0c1c1",
+      "windows_amd64": "a054a08f45588001e71a506889502ad68cce49799263bbd1c72eda5ec4af835c",
+      "windows_arm64": "be51bfcd0fe9380068efb7463a85f4ee98415d350660cdb8c0f2c71d175071f1"
     }
   }
 }
