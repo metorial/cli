@@ -1,108 +1,17 @@
-name: '[RELEASE] Metorial CLI'
-
+name: Validate npm trusted publishing
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v0.3.1-oidc-test.0']
 
 jobs:
-  release-cli:
-    name: 'Release Metorial CLI'
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: write
-
-    env:
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_PAGES_PROJECT: 'metorial-cli'
-      GITHUB_TOKEN: ${{ github.token }}
-      HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
-      SCOOP_BUCKET_GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
-      CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
-      GITHUB_REPOSITORY_OWNER: metorial
-      GITHUB_REPOSITORY_NAME: cli
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Install Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.2.20'
-
-      - name: Install npm workspace dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Resolve GoReleaser skip flags
-        shell: bash
-        run: |
-          skips=()
-
-          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
-            skips+=(homebrew scoop chocolatey)
-          fi
-
-          if [[ -z "${HOMEBREW_TAP_GITHUB_TOKEN}" ]]; then
-            skips+=(homebrew)
-          fi
-
-          if [[ -z "${SCOOP_BUCKET_GITHUB_TOKEN}" ]]; then
-            skips+=(scoop)
-          fi
-
-          if [[ -z "${CHOCOLATEY_API_KEY}" ]]; then
-            skips+=(chocolatey)
-          fi
-
-          if [[ ${#skips[@]} -gt 0 ]]; then
-            unique_skips="$(printf '%s\n' "${skips[@]}" | awk '!seen[$0]++' | paste -sd, -)"
-            echo "GORELEASER_SKIP_ARGS=--skip=${unique_skips}" >> "$GITHUB_ENV"
-          else
-            echo "GORELEASER_SKIP_ARGS=" >> "$GITHUB_ENV"
-          fi
-
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
-        with:
-          distribution: goreleaser
-          version: '~> v2'
-          args: release --clean ${{ env.GORELEASER_SKIP_ARGS }}
-
-      - name: Build hosted installer site
-        run: bun ./scripts/build-public.ts
-
-      - name: Upload installer site artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: metorial-cli-public
-          path: public
-
-      - name: Deploy installer site to Cloudflare Pages
-        run: bunx wrangler@latest pages deploy ./public --project-name "${CLOUDFLARE_PAGES_PROJECT}" --branch main
-
-  publish-npm:
-    needs: release-cli
+  publish:
     runs-on: ubuntu-latest
     environment: npm
     permissions:
       contents: read
       id-token: write
-
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,11 +30,43 @@ jobs:
       - name: Install npm workspace dependencies
         run: bun install --frozen-lockfile
 
-      - name: Set npm package versions
-        run: bun run set-npm-version -- "${GITHUB_REF_NAME#v}"
+      - name: Build wrappers for the existing CLI binaries
+        run: |
+          bun run set-npm-version -- 0.3.0
+          bun run build:npm
 
-      - name: Build npm packages
-        run: bun run build:npm
+      - name: Set prerelease versions
+        run: bun run set-npm-version -- 0.3.1-oidc-test.0
 
-      - name: Publish npm packages
-        run: bun run publish:npm
+      - name: Check manifests and publish only oidc-test prereleases
+        shell: bash
+        run: |
+          node <<'NODE'
+          let fs = require('node:fs');
+          let packages = [
+            ["npm/cli-core", "@metorial/cli-core", "0.3.0", "0.3.1-oidc-test.0"],
+            ["npm/call-tool", "call-tool", "0.3.0", "0.3.1-oidc-test.0"],
+            ["npm/cli-admin", "@metorial/admin", "0.3.0", "0.3.1-oidc-test.0"],
+            ["npm/cli-consumer", "@metorial/cli", "0.3.0", "0.3.1-oidc-test.0"],
+            ["npm/create", "create-metorial", "0.3.0", "0.3.1-oidc-test.0"],
+          ];
+          for (let [dir, name, latest, version] of packages) {
+            let file = dir + '/package.json';
+            let pkg = JSON.parse(fs.readFileSync(file));
+            if (pkg.private || pkg.name !== name || pkg.publishConfig?.tag ||
+                pkg.publishConfig?.registry || !version.endsWith('-oidc-test.0') ||
+                ![latest, version].includes(pkg.version)) throw Error(name);
+            pkg.version = version;
+            if (JSON.stringify(pkg).includes('workspace:')) throw Error(name);
+            fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+          }
+          fs.writeFileSync('publish-list.tsv', packages.map(row => row.join('\t') + '\n').join(''));
+          NODE
+          while IFS=$'\t' read -r dir name latest version; do
+            test "$(npm view "$name" dist-tags.latest)" = "$latest"
+            if [[ "$(npm view "$name" dist-tags.oidc-test)" == "$version" ]]; then
+              continue
+            fi
+            (cd "$dir" && npm publish --access public --tag oidc-test --provenance)
+            test "$(npm view "$name" dist-tags.latest)" = "$latest"
+          done < publish-list.tsv
