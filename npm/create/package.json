@@ -1,5 +1,10 @@
 {
   "name": "create-metorial",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metorial/cli.git",
+    "directory": "npm/create"
+  },
   "version": "0.0.0-dev",
   "description": "npm create entrypoint for Metorial examples",
   "license": "MIT",

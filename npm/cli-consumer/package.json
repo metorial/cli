@@ -1,5 +1,10 @@
 {
   "name": "@metorial/cli",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metorial/cli.git",
+    "directory": "npm/cli-consumer"
+  },
   "version": "0.0.0-dev",
   "description": "npm wrapper for the Metorial CLI",
   "license": "MIT",

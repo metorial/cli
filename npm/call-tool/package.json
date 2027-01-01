@@ -1,5 +1,10 @@
 {
   "name": "call-tool",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metorial/cli.git",
+    "directory": "npm/call-tool"
+  },
   "version": "0.0.0-dev",
   "description": "tool-call npm entrypoint for Metorial integrations",
   "license": "MIT",

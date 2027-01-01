@@ -1,5 +1,10 @@
 {
   "name": "@metorial/cli-core",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metorial/cli.git",
+    "directory": "npm/cli-core"
+  },
   "version": "0.0.0-dev",
   "description": "Runtime helpers for downloading and invoking the Metorial CLI",
   "license": "MIT",

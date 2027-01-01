@@ -1,5 +1,10 @@
 {
   "name": "@metorial/admin",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metorial/cli.git",
+    "directory": "npm/cli-admin"
+  },
   "version": "0.0.0-dev",
   "description": "npm wrapper for the Metorial Admin CLI",
   "license": "MIT",
